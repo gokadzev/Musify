@@ -61,6 +61,11 @@ const _maxHistoryItems = 30;
 const _maxItemsPerSection = 15;
 const _maxArtists = 3;
 
+final searchFocusRequestNotifier = ValueNotifier<int>(0);
+int _handledSearchFocusRequest = 0;
+
+void requestSearchFocus() => searchFocusRequestNotifier.value++;
+
 /// Immutable snapshot of everything the page can show for one query.
 class _SearchResults {
   const _SearchResults({
@@ -124,7 +129,25 @@ class _SearchPageState extends State<SearchPage> {
   int _suggestionRequestId = 0;
 
   @override
+  void initState() {
+    super.initState();
+    searchFocusRequestNotifier.addListener(_handleFocusRequest);
+    // Handle shortcuts issued before the search page was mounted.
+    if (searchFocusRequestNotifier.value != _handledSearchFocusRequest) {
+      _handleFocusRequest();
+    }
+  }
+
+  void _handleFocusRequest() {
+    _handledSearchFocusRequest = searchFocusRequestNotifier.value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputNode.requestFocus();
+    });
+  }
+
+  @override
   void dispose() {
+    searchFocusRequestNotifier.removeListener(_handleFocusRequest);
     _debounce?.cancel();
     _searchBar.dispose();
     _inputNode.dispose();
