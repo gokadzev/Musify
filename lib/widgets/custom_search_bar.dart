@@ -20,9 +20,15 @@
  */
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:musify/utilities/platform_utils.dart';
+
+bool get _supportsDesktopSearchKeys =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS);
 
 class CustomSearchBar extends StatelessWidget {
   const CustomSearchBar({
@@ -51,7 +57,7 @@ class CustomSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = _buildBar(context);
-    if (!isDesktopPlatform) return bar;
+    if (!_supportsDesktopSearchKeys) return bar;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
