@@ -1,10 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/screens/now_playing_page.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/services/router_service.dart';
-import 'package:musify/utilities/platform_utils.dart';
+
+bool get supportsDesktopShortcuts =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS);
 
 enum DesktopShortcut {
   playPause,
@@ -52,7 +58,7 @@ class DesktopShortcuts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isDesktopPlatform) return child;
+    if (!supportsDesktopShortcuts) return child;
     return Focus(
       autofocus: true,
       skipTraversal: true,

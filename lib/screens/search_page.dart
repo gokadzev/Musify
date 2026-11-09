@@ -40,6 +40,7 @@ import 'package:musify/widgets/artist_bar.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/custom_bar.dart';
 import 'package:musify/widgets/custom_search_bar.dart';
+import 'package:musify/widgets/desktop_shortcuts.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/playlist_bar.dart';
 import 'package:musify/widgets/radio_station_card.dart';
@@ -131,6 +132,8 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
+    // Only the desktop shortcut requests focus; phones keep no listener.
+    if (!supportsDesktopShortcuts) return;
     searchFocusRequestNotifier.addListener(_handleFocusRequest);
     // Handle shortcuts issued before the search page was mounted.
     if (searchFocusRequestNotifier.value != _handledSearchFocusRequest) {

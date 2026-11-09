@@ -279,7 +279,10 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
             systemNavigationBarIconBrightness: iconBrightness,
           ),
           child: MaterialApp.router(
-            builder: (context, child) => DesktopShortcuts(child: child!),
+            // Keyboard shortcuts are desktop-only; phones skip the key handler.
+            builder: supportsDesktopShortcuts
+                ? (context, child) => DesktopShortcuts(child: child!)
+                : null,
             themeMode: themeMode,
             darkTheme: getAppTheme(colorScheme),
             theme: getAppTheme(colorScheme),
