@@ -70,18 +70,16 @@ class _PlaylistDownloadButtonState extends State<PlaylistDownloadButton> {
   String get playlistId => widget.playlistId;
 
   bool get _isOffline {
+    final snapshot = offlinePlaylistService.getOfflinePlaylist(playlistId);
+    if (snapshot == null) return false;
     final songs = widget.songs;
-    if (songs == null) {
-      return offlinePlaylistService.isPlaylistDownloaded(playlistId);
-    }
+    if (songs == null) return true;
     if (!isPlaylistFullyOffline(songs)) return false;
     if (!widget.requireSnapshotMatch) return true;
 
     // The files may already exist because another playlist downloaded them.
     // The artist itself is only current offline when its stored snapshot also
     // contains every song of the catalog now on screen.
-    final snapshot = offlinePlaylistService.getOfflinePlaylist(playlistId);
-    if (snapshot == null) return false;
     final snapshotIds = (snapshot['list'] as List? ?? const [])
         .map((song) => song['ytid'])
         .toSet();

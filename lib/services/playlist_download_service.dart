@@ -441,23 +441,15 @@ class OfflinePlaylistService {
     );
   }
 
-  // Returns a set of song IDs that are used in other playlists or liked songs,
+  // Returns song IDs that are still required by other offline playlists.
   Set<String> _getSongIdsUsedElsewhere(String excludedPlaylistId) {
-    final songIds = <String>{
+    return {
       for (final playlist in offlinePlaylists.value)
         if (playlist is Map &&
             playlist['ytid']?.toString() != excludedPlaylistId)
           for (final song in playlist['list'] as List<dynamic>? ?? [])
-            if (song['ytid'] is String) song['ytid'] as String,
-      for (final song in userLikedSongsList.value)
-        if (song['ytid'] is String) song['ytid'] as String,
-      for (final playlist in getUserCustomPlaylists())
-        if (playlist['ytid']?.toString() != excludedPlaylistId)
-          for (final song in playlist['list'] as List<dynamic>? ?? [])
-            if (song['ytid'] is String) song['ytid'] as String,
+            if (song is Map && song['ytid'] is String) song['ytid'] as String,
     };
-
-    return songIds;
   }
 
   Future<void> deleteAllDownloads() async {
