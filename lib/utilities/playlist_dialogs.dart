@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/utilities/artwork_provider.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/playlist_image_picker.dart';
 import 'package:musify/widgets/dialog_item.dart';
@@ -468,6 +469,10 @@ void showAddToPlaylistDialog(
                                 icon: FluentIcons.text_bullet_list_24_filled,
                                 iconColor: colorScheme.tertiary,
                                 iconBgColor: colorScheme.tertiaryContainer,
+                                leading: _playlistArtworkLeading(
+                                  p,
+                                  colorScheme,
+                                ),
                                 label: p['title'] ?? '',
                                 onTap: () {
                                   if (song != null) {
@@ -508,6 +513,7 @@ void showAddToPlaylistDialog(
                       icon: FluentIcons.text_bullet_list_24_filled,
                       iconColor: colorScheme.tertiary,
                       iconBgColor: colorScheme.tertiaryContainer,
+                      leading: _playlistArtworkLeading(playlist, colorScheme),
                       label: playlist['title'] ?? '',
                       onTap: () {
                         if (song != null) {
@@ -560,4 +566,39 @@ void showAddToPlaylistDialog(
       );
     },
   );
+}
+
+Widget? _playlistArtworkLeading(dynamic playlist, ColorScheme colorScheme) {
+  if (playlist is! Map) return null;
+  final image = playlist['image']?.toString().trim();
+  if (image == null || image.isEmpty) return null;
+
+  Widget fallback() => Container(
+    width: 44,
+    height: 44,
+    decoration: BoxDecoration(
+      color: colorScheme.tertiaryContainer,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Icon(
+      FluentIcons.text_bullet_list_24_filled,
+      color: colorScheme.tertiary,
+      size: 22,
+    ),
+  );
+
+  try {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image(
+        image: ArtworkProvider.get(image),
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback(),
+      ),
+    );
+  } catch (_) {
+    return null;
+  }
 }
