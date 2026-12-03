@@ -31,6 +31,7 @@ class DialogItem extends StatelessWidget {
     required this.iconBgColor,
     required this.label,
     required this.onTap,
+    this.leading,
     this.padding = const EdgeInsets.symmetric(vertical: 6),
     this.iconRightPadding = 12,
     this.iconSize = 22,
@@ -44,6 +45,7 @@ class DialogItem extends StatelessWidget {
   final Color iconBgColor;
   final String label;
   final VoidCallback onTap;
+  final Widget? leading;
   final EdgeInsets padding;
   final double iconRightPadding;
   final double iconSize;
@@ -69,15 +71,16 @@ class DialogItem extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: iconContainerSize,
-                  height: iconContainerSize,
-                  decoration: BoxDecoration(
-                    color: iconBgColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: iconColor, size: iconSize),
-                ),
+                leading ??
+                    Container(
+                      width: iconContainerSize,
+                      height: iconContainerSize,
+                      decoration: BoxDecoration(
+                        color: iconBgColor,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon, color: iconColor, size: iconSize),
+                    ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
