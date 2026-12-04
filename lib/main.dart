@@ -39,6 +39,7 @@ import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/local_sync_service.dart';
 import 'package:musify/services/logger_service.dart';
 import 'package:musify/services/playlist_sharing.dart';
@@ -319,6 +320,18 @@ Future<void> initialisation() async {
 
     // Nothing else removes cache entries nobody asks for again.
     unawaited(cleanupOldCacheEntries());
+    unawaited(() async {
+      try {
+        await loadLocalFileArtwork();
+        await removeUnlistedLocalCopies();
+      } catch (error, stackTrace) {
+        logger.log(
+          'Could not prepare local files',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }());
 
     unawaited(() async {
       try {
@@ -362,6 +375,13 @@ Future<void> initialisation() async {
       JustAudioMediaKit.ensureInitialized();
       audioHandler = MusifyAudioHandler();
     }
+
+    audioHandler.onLocalFileUnavailable = () {
+      final context = NavigationManager.parentNavigatorKey.currentContext;
+      final l10n = context?.l10n;
+      if (context == null || l10n == null) return;
+      showToast(context, l10n.localFileUnavailable);
+    };
 
     unawaited(initializeWindowsMediaControls());
     unawaited(initializeLinuxMediaControls());
