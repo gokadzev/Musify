@@ -451,6 +451,24 @@
   "useProxy": "Use proxy",
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "User playlists",
+  "localFiles": "Local files",
+  "addLocalFiles": "Add files",
+  "localFilesToggle": "Show local files",
+  "localFilesToggleDescription": "Audio files kept on this device, shown in the library. They are never downloaded, liked, synced or counted in your recap.",
+  "localFilesEmpty": "No local files yet. Add audio files from this device to play them here.",
+  "localFileUnavailable": "Local file unavailable. Import it again to restore playback.",
+  "localFilesImportResult": "{added} imported, {failed} could not be imported.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Remove from this list",
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
 }

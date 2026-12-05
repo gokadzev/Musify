@@ -23,6 +23,10 @@ import 'dart:io';
 
 late String applicationDirPath;
 
+/// Directory under [applicationDirPath] that holds copies of imported local
+/// audio files.
+const localFilesDirName = 'local_files';
+
 class FilePaths {
   // File extensions
   static const String audioExtension = '.m4a';

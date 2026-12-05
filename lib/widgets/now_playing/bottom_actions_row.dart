@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/flutter_bottom_sheet.dart';
@@ -55,6 +56,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
   late final ValueNotifier<bool> _songOfflineStatus;
   String? get audioId => widget.metadata.extras?['ytid']?.toString();
   bool get isRadioStation => widget.metadata.extras?['isLive'] == true;
+  bool get isLocalFile => isLocalSongId(audioId);
 
   @override
   void initState() {
@@ -151,7 +153,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
         final queue = snapshot.data ?? [];
 
         final actions = <Widget>[
-          if (!isRadioStation)
+          if (!isRadioStation && !isLocalFile)
             _buildActionButton(
               context: context,
               icon: FluentIcons.cloud_arrow_down_24_regular,
@@ -169,7 +171,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
               tooltip: l10n.makeOffline,
             ),
           _buildSleepTimerButton(context, colorScheme, responsiveIconSize),
-          if (!offlineMode.value && !isRadioStation)
+          if (!offlineMode.value && !isRadioStation && !isLocalFile)
             _buildSimpleActionButton(
               context: context,
               icon: FluentIcons.album_add_24_regular,
@@ -193,7 +195,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
               ),
               tooltip: l10n.queue,
             ),
-          if (!offlineMode.value) ...[
+          if (!offlineMode.value && !isLocalFile) ...[
             if (!isRadioStation)
               _buildSimpleActionButton(
                 context: context,
