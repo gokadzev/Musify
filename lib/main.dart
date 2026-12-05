@@ -323,7 +323,7 @@ Future<void> initialisation() async {
     unawaited(() async {
       try {
         await loadLocalFileArtwork();
-        await removeUnlistedLocalCopies();
+        await removeLocalFileLeftovers();
       } catch (error, stackTrace) {
         logger.log(
           'Could not prepare local files',
