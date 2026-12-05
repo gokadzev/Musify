@@ -181,6 +181,8 @@
   "notYTlist": "Invalid YouTube playlist ID",
   "offlineMode": "Offline mode",
   "offlineModeDescription": "Disable online features and use Musify completely offline.",
+  "offlineModeDownloadsPaused": "Offline mode is on, so offline downloads are paused.",
+  "offlineRestoreDownloadPrompt": "{count, plural, =1{1 offline song has no audio on this device.} other{{count} offline songs have no audio on this device.}} Download them now?",
   "offlinePlaylists": "Offline playlists",
   "offlineSongs": "Offline songs",
   "openChosicExporter": "Open Chosic Spotify exporter",

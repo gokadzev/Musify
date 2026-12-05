@@ -32,6 +32,7 @@ import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
+import 'package:musify/services/offline_download_limiter.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/settings_manager.dart';
@@ -60,7 +61,7 @@ ValueNotifier<List> userRecentlyPlayed = ValueNotifier<List>(
   Hive.box('user').get('recentlyPlayedSongs', defaultValue: []),
 );
 ValueNotifier<List> userOfflineSongs = ValueNotifier<List>(
-  Hive.box('userNoBackup').get('offlineSongs', defaultValue: []),
+  Hive.box('user').get('offlineSongs', defaultValue: []),
 );
 
 Set<String> _createSongIdCache(ValueNotifier<List> source) {
@@ -97,6 +98,9 @@ void reloadSongLibraryStateFromStorage() {
   );
   userRecentlyPlayed.value = List.from(
     userBox.get('recentlyPlayedSongs', defaultValue: []),
+  );
+  userOfflineSongs.value = List.from(
+    userBox.get('offlineSongs', defaultValue: []),
   );
 }
 
@@ -744,7 +748,12 @@ Future<void> invalidateSongStreamCache(String songId) async {
 }
 
 /// Fetches the best available audio stream for a song.
-Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
+/// With [rethrowErrors], failures are rethrown instead of returning null, so
+/// callers can tell a transient error apart from a song with no audio.
+Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
+  String? songId, {
+  bool rethrowErrors = false,
+}) async {
   try {
     if (songId == null || songId.isEmpty) {
       logger.log('fetchBestAudioStream: songId is null or empty');
@@ -772,9 +781,15 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
     _cacheSelectedAudioStream(songId, selectedStream);
     return selectedStream;
   } on TimeoutException catch (_) {
+    if (rethrowErrors) rethrow;
     logger.log('fetchBestAudioStream request timed out for $songId');
     return null;
+  } on RequestLimitExceededException {
+    if (rethrowErrors) rethrow;
+    logger.log('fetchBestAudioStream rate limited for $songId');
+    return null;
   } catch (e, stackTrace) {
+    if (rethrowErrors) rethrow;
     logger.log(
       'Error while fetching best audio stream',
       error: e,
@@ -899,73 +914,235 @@ Future<Lyrics?> getSongLyricsResult(
   return result;
 }
 
-Future<bool> makeSongOffline(dynamic song) async {
-  try {
-    final String? ytid = song['ytid'];
+/// Downloads currently running, keyed by ytid, so a song is never fetched twice at once.
+final _offlineDownloadsInFlight = <String, Future<bool>>{};
 
-    if (ytid == null || ytid.isEmpty) {
-      logger.log('makeSongOffline: song["ytid"] is null or empty');
-      return false;
+/// Shared by every offline download, so playlists and restores cannot flood YouTube.
+final offlineDownloadLimiter = OfflineDownloadLimiter();
+
+const _offlineQueueKey = 'offlineDownloadQueue';
+const _offlineMaxSessionAttempts = 3;
+const _offlineMaxRateLimitHits = 5;
+const _offlineQueueSaveDelay = Duration(milliseconds: 500);
+
+/// Songs still to download. Kept in Hive so they resume after the app closes.
+final _offlineQueue = <String, Map<String, dynamic>>{
+  for (final song in Hive.box(
+    'userNoBackup',
+  ).get(_offlineQueueKey, defaultValue: <dynamic>[]) as List)
+    if (song is Map && song['ytid'] is String)
+      song['ytid'] as String: Map<String, dynamic>.from(song),
+};
+Timer? _offlineQueueSaveTimer;
+
+enum _OfflineDownloadOutcome {
+  done,
+  rateLimited,
+  retry,
+  unavailable,
+  cancelled,
+}
+
+void _enqueueOfflineDownload(Map<String, dynamic> song) {
+  final ytid = song['ytid'] as String;
+  if (_offlineQueue.containsKey(ytid)) return;
+  _offlineQueue[ytid] = song;
+  _scheduleOfflineQueueSave();
+}
+
+void _dequeueOfflineDownload(String ytid) {
+  if (_offlineQueue.remove(ytid) != null) _scheduleOfflineQueueSave();
+}
+
+// Coalesces saves so queuing a large playlist or restore does not rewrite the queue per song.
+void _scheduleOfflineQueueSave() {
+  _offlineQueueSaveTimer?.cancel();
+  _offlineQueueSaveTimer = Timer(_offlineQueueSaveDelay, () {
+    unawaited(
+      addOrUpdateData<List>(
+        'userNoBackup',
+        _offlineQueueKey,
+        _offlineQueue.values.toList(),
+      ),
+    );
+  });
+}
+
+void clearOfflineDownloadQueue() {
+  _offlineQueue.clear();
+  _scheduleOfflineQueueSave();
+}
+
+/// Resumes downloads the user asked for that were still queued when the app
+/// last closed. Skipped in offline mode.
+Future<void> resumeOfflineDownloads() async {
+  if (offlineMode.value) return;
+  for (final song in _offlineQueue.values.toList()) {
+    unawaited(makeSongOffline(song));
+  }
+}
+
+/// Offline songs whose audio is missing on this device (e.g. after a restore).
+/// Songs flagged as unavailable are left out so they are not retried forever.
+Future<List<Map<String, dynamic>>> findMissingOfflineSongs() async {
+  final missing = <Map<String, dynamic>>[];
+  for (final song in userOfflineSongs.value.whereType<Map>()) {
+    final ytid = song['ytid'];
+    if (ytid is! String || ytid.isEmpty) continue;
+    if (song['downloadUnavailable'] == true) continue;
+    if (await File(FilePaths.getAudioPath(ytid)).exists()) continue;
+    missing.add(Map<String, dynamic>.from(song));
+  }
+  return missing;
+}
+
+/// Starts downloads the user confirmed, e.g. for songs found by [findMissingOfflineSongs].
+void startOfflineDownloads(Iterable<Map<String, dynamic>> songs) {
+  for (final song in songs) {
+    unawaited(makeSongOffline(song));
+  }
+}
+
+Future<bool> makeSongOffline(dynamic song) {
+  final String? ytid = song['ytid'];
+
+  if (ytid == null || ytid.isEmpty) {
+    logger.log('makeSongOffline: song["ytid"] is null or empty');
+    return Future.value(false);
+  }
+
+  return _offlineDownloadsInFlight.putIfAbsent(
+    ytid,
+    () =>
+        _runOfflineDownload(Map<String, dynamic>.from(song as Map))
+            .whenComplete(() => _offlineDownloadsInFlight.remove(ytid)),
+  );
+}
+
+Future<bool> _runOfflineDownload(Map<String, dynamic> song) async {
+  final ytid = song['ytid'] as String;
+  try {
+    if (isSongAlreadyOffline(ytid) &&
+        await File(FilePaths.getAudioPath(ytid)).exists()) {
+      _dequeueOfflineDownload(ytid);
+      unawaited(cacheSponsorBlockSegments(ytid));
+      return true;
     }
 
-    if (isSongAlreadyOffline(ytid)) {
-      final existingPath = FilePaths.getAudioPath(ytid);
-      if (await File(existingPath).exists()) {
-        unawaited(cacheSponsorBlockSegments(ytid));
-        return true;
+    _enqueueOfflineDownload(song);
+
+    var failures = 0;
+    var rateLimitHits = 0;
+    while (true) {
+      if (!_offlineQueue.containsKey(ytid)) return false;
+
+      final outcome = await offlineDownloadLimiter.run(
+        () => _downloadOfflineAudio(song),
+      );
+      switch (outcome) {
+        case _OfflineDownloadOutcome.done:
+          offlineDownloadLimiter.reportSuccess();
+          _dequeueOfflineDownload(ytid);
+          unawaited(cacheSponsorBlockSegments(ytid));
+          return true;
+        case _OfflineDownloadOutcome.unavailable:
+          _flagOfflineSongUnavailable(ytid);
+          _dequeueOfflineDownload(ytid);
+          return false;
+        case _OfflineDownloadOutcome.cancelled:
+          _dequeueOfflineDownload(ytid);
+          return false;
+        case _OfflineDownloadOutcome.rateLimited:
+          // Rate limits pause the limiter; they do not use up the retry budget.
+          offlineDownloadLimiter.reportRateLimited();
+          rateLimitHits++;
+          if (rateLimitHits >= _offlineMaxRateLimitHits) return false;
+          break;
+        case _OfflineDownloadOutcome.retry:
+          failures++;
+          // Past this, the song stays queued and resumes on the next launch.
+          if (failures >= _offlineMaxSessionAttempts) return false;
+          await Future<void>.delayed(Duration(seconds: 5 * failures));
+          break;
       }
     }
+  } catch (e, stackTrace) {
+    logger.log('Error making song offline', error: e, stackTrace: stackTrace);
+    return false;
+  }
+}
 
-    final offlineSong = Map<String, dynamic>.from(song as Map);
+/// Downloads into `<audio>.part` and resumes from its length, so a
+/// dropped connection, rate limit, or app restart does not restart from zero.
+Future<_OfflineDownloadOutcome> _downloadOfflineAudio(
+  Map<String, dynamic> song,
+) async {
+  final ytid = song['ytid'] as String;
+  final audioFile = File(FilePaths.getAudioPath(ytid));
+  final partFile = File('${audioFile.path}.part');
 
-    final audioPath = FilePaths.getAudioPath(ytid);
-    final audioFile = File(audioPath);
-    final artworkPath = FilePaths.getArtworkPath(ytid);
-
+  try {
     await audioFile.parent.create(recursive: true);
 
-    int? audioBitrateKbps;
-    String? audioCodec;
-    IOSink? fileStream;
-    try {
-      final audioManifest = await fetchBestAudioStream(ytid);
-      if (audioManifest == null) {
-        logger.log('makeSongOffline: audioManifest is null for $ytid');
-        return false;
-      }
-      audioBitrateKbps = audioManifest.bitrate.kiloBitsPerSecond.round();
-      audioCodec = audioManifest.audioCodec;
+    final audioManifest = await fetchBestAudioStream(ytid, rethrowErrors: true);
+    if (audioManifest == null) {
+      logger.log('makeSongOffline: audioManifest is null for $ytid');
+      await _deleteFileIfExists(partFile, 'partial audio file');
+      return _OfflineDownloadOutcome.unavailable;
+    }
 
-      final stream = ytClient.videos.streamsClient.get(audioManifest);
-      fileStream = audioFile.openWrite();
-      await stream.pipe(fileStream);
-      await fileStream.flush();
-      await fileStream.close();
-      fileStream = null;
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error downloading audio file',
-        error: e,
-        stackTrace: stackTrace,
+    final totalBytes = audioManifest.size.totalBytes;
+    var downloadedBytes = await partFile.exists() ? await partFile.length() : 0;
+    if (downloadedBytes > totalBytes) {
+      await _deleteFileIfExists(partFile, 'partial audio file');
+      downloadedBytes = 0;
+    }
+
+    if (downloadedBytes < totalBytes) {
+      final sink = partFile.openWrite(
+        mode: downloadedBytes > 0 ? FileMode.append : FileMode.write,
       );
       try {
-        await fileStream?.close();
-      } catch (_) {}
-      if (await audioFile.exists()) {
-        await audioFile.delete();
+        final stream = ytClient.videos.streamsClient.get(
+          audioManifest,
+          start: downloadedBytes,
+        );
+        await for (final chunk in stream) {
+          // Removed while downloading: stop without touching the list.
+          if (!_offlineQueue.containsKey(ytid)) break;
+          sink.add(chunk);
+        }
+      } finally {
+        await sink.close();
       }
-      return false;
     }
+
+    if (!_offlineQueue.containsKey(ytid)) {
+      await _deleteFileIfExists(partFile, 'partial audio file');
+      return _OfflineDownloadOutcome.cancelled;
+    }
+    // Keep the partial file so the next attempt resumes instead of starting over.
+    if (await partFile.length() != totalBytes) {
+      logger.log('Incomplete download for $ytid, will resume');
+      return _OfflineDownloadOutcome.retry;
+    }
+
+    await _deleteFileIfExists(audioFile, 'audio file');
+    await partFile.rename(audioFile.path);
+
+    final offlineSong = Map<String, dynamic>.from(song)
+      ..remove('downloadUnavailable');
+    final artworkPath = FilePaths.getArtworkPath(ytid);
 
     try {
       if (offlineSong['highResImage'] != null &&
           offlineSong['highResImage'].toString().isNotEmpty) {
-        final _artworkFile = await _downloadAndSaveArtworkFile(
+        final artworkFile = await _downloadAndSaveArtworkFile(
           offlineSong['highResImage'],
           artworkPath,
         );
 
-        if (_artworkFile != null && await _artworkFile.exists()) {
+        if (artworkFile != null && await artworkFile.exists()) {
           offlineSong['artworkPath'] = artworkPath;
         } else {
           logger.log(
@@ -980,45 +1157,59 @@ Future<bool> makeSongOffline(dynamic song) async {
     }
 
     offlineSong['audioPath'] = audioFile.path;
-    offlineSong['audioBitrateKbps'] = audioBitrateKbps;
-    offlineSong['audioCodec'] = audioCodec;
+    offlineSong['audioBitrateKbps'] = audioManifest.bitrate.kiloBitsPerSecond
+        .round();
+    offlineSong['audioCodec'] = audioManifest.audioCodec;
     offlineSong['dateAdded'] = DateTime.now().millisecondsSinceEpoch;
 
-    try {
-      final existingIndex = userOfflineSongs.value.indexWhere(
-        (s) => s['ytid'] == ytid,
-      );
-
-      final updatedOfflineSongs = List.from(userOfflineSongs.value);
-      if (existingIndex != -1) {
-        updatedOfflineSongs[existingIndex] = offlineSong;
-      } else {
-        updatedOfflineSongs.add(offlineSong);
-      }
-      userOfflineSongs.value = updatedOfflineSongs;
-
-      unawaited(
-        addOrUpdateData<List>(
-          'userNoBackup',
-          'offlineSongs',
-          userOfflineSongs.value,
-        ),
-      );
-
-      unawaited(cacheSponsorBlockSegments(ytid));
-    } catch (e, st) {
-      logger.log(
-        'Error updating global offline songs list',
-        error: e,
-        stackTrace: st,
-      );
-    }
-
-    return true;
+    _upsertOfflineSong(offlineSong);
+    return _OfflineDownloadOutcome.done;
+  } on RequestLimitExceededException catch (e) {
+    logger.log('Rate limited while downloading $ytid: $e');
+    return _OfflineDownloadOutcome.rateLimited;
   } catch (e, stackTrace) {
-    logger.log('Error making song offline', error: e, stackTrace: stackTrace);
-    return false;
+    logger.log(
+      'Error downloading audio file',
+      error: e,
+      stackTrace: stackTrace,
+    );
+    return _OfflineDownloadOutcome.retry;
   }
+}
+
+void _upsertOfflineSong(Map<String, dynamic> offlineSong) {
+  final ytid = offlineSong['ytid'];
+  final updatedOfflineSongs = List.from(userOfflineSongs.value);
+  final existingIndex = updatedOfflineSongs.indexWhere(
+    (s) => s['ytid'] == ytid,
+  );
+  if (existingIndex != -1) {
+    updatedOfflineSongs[existingIndex] = offlineSong;
+  } else {
+    updatedOfflineSongs.add(offlineSong);
+  }
+  userOfflineSongs.value = updatedOfflineSongs;
+  unawaited(
+    addOrUpdateData<List>('user', 'offlineSongs', userOfflineSongs.value),
+  );
+}
+
+/// Flags a song that YouTube no longer offers, so automatic queueing skips it.
+/// Songs not in the offline list are left alone.
+void _flagOfflineSongUnavailable(String ytid) {
+  final updatedOfflineSongs = List.from(userOfflineSongs.value);
+  final existingIndex = updatedOfflineSongs.indexWhere(
+    (s) => s['ytid'] == ytid,
+  );
+  if (existingIndex == -1) return;
+  final song = Map<String, dynamic>.from(
+    updatedOfflineSongs[existingIndex] as Map,
+  )..['downloadUnavailable'] = true;
+  updatedOfflineSongs[existingIndex] = song;
+  userOfflineSongs.value = updatedOfflineSongs;
+  unawaited(
+    addOrUpdateData<List>('user', 'offlineSongs', userOfflineSongs.value),
+  );
 }
 
 Future<void> _deleteFileIfExists(File file, String errorDescription) async {
@@ -1040,8 +1231,11 @@ Future<bool> removeSongFromOffline(dynamic songId) async {
     final audioPath = FilePaths.getAudioPath(songId);
     final artworkPath = FilePaths.getArtworkPath(songId);
 
+    _dequeueOfflineDownload(songId);
+
     await Future.wait([
       _deleteFileIfExists(File(audioPath), 'audio file'),
+      _deleteFileIfExists(File('$audioPath.part'), 'partial audio file'),
       _deleteFileIfExists(File(artworkPath), 'artwork file'),
     ]);
 
@@ -1049,11 +1243,7 @@ Future<bool> removeSongFromOffline(dynamic songId) async {
       userOfflineSongs.value = List.from(userOfflineSongs.value)
         ..removeWhere((song) => song['ytid'] == songId);
       unawaited(
-        addOrUpdateData<List>(
-          'userNoBackup',
-          'offlineSongs',
-          userOfflineSongs.value,
-        ),
+        addOrUpdateData<List>('user', 'offlineSongs', userOfflineSongs.value),
       );
     } catch (e, st) {
       logger.log(
@@ -1087,9 +1277,8 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
   return result;
 }
 
-/// Stores the SponsorBlock segments of a downloaded song next to the download
-/// itself, so they last exactly as long as it does: they are not backed up,
-/// they never expire, and removing the song removes them.
+/// Stores the SponsorBlock segments of a downloaded song in its entry in the
+/// offline songs list, so removing the song removes them too. They never expire.
 ///
 /// Looked up once per song: a stored result — including a confirmed empty one —
 /// is never fetched again.
@@ -1134,11 +1323,7 @@ Future<void> _storeSponsorBlockSegments(
     'sponsorSegments': segments,
   };
   userOfflineSongs.value = updatedOfflineSongs;
-  await addOrUpdateData<List>(
-    'userNoBackup',
-    'offlineSongs',
-    userOfflineSongs.value,
-  );
+  await addOrUpdateData<List>('user', 'offlineSongs', userOfflineSongs.value);
 }
 
 /// The stored segments of a downloaded song, or null when it has none stored

@@ -19,6 +19,8 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
@@ -436,6 +438,8 @@ class SettingsPage extends StatelessWidget {
                 reloadPlaylistLibraryStateFromStorage();
                 reloadSearchHistoryFromStorage();
                 listeningStatsService.reload();
+                clearOfflineDownloadQueue();
+                unawaited(_offerMissingOfflineDownloads(context));
                 await audioHandler.setShuffleMode(
                   shuffleNotifier.value
                       ? AudioServiceShuffleMode.all
@@ -990,6 +994,31 @@ class SettingsPage extends StatelessWidget {
           onSubmit: () {
             Navigator.of(context).pop();
             onSubmit();
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _offerMissingOfflineDownloads(BuildContext context) async {
+    final missing = await findMissingOfflineSongs();
+    if (missing.isEmpty || !context.mounted) return;
+    if (offlineMode.value) {
+      showToast(context, context.l10n!.offlineModeDownloadsPaused);
+      return;
+    }
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return ConfirmationDialog(
+          submitMessage: context.l10n!.download,
+          confirmationMessage: context.l10n!.offlineRestoreDownloadPrompt(
+            missing.length,
+          ),
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          onSubmit: () {
+            Navigator.of(dialogContext).pop();
+            startOfflineDownloads(missing);
           },
         );
       },

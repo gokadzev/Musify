@@ -34,6 +34,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/screens/local_sync_page.dart';
 import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
@@ -302,6 +303,18 @@ void main() async {
   runApp(const Musify());
 }
 
+Future<void> _migrateOfflineLibraryToUserBox() async {
+  final userBox = Hive.box('user');
+  final userNoBackupBox = Hive.box('userNoBackup');
+  for (final key in const ['offlineSongs', 'offlinePlaylists']) {
+    if (!userNoBackupBox.containsKey(key)) continue;
+    if (!userBox.containsKey(key)) {
+      await userBox.put(key, userNoBackupBox.get(key));
+    }
+    await userNoBackupBox.delete(key);
+  }
+}
+
 Future<void> initialisation() async {
   try {
     applicationDirPath =
@@ -316,6 +329,13 @@ Future<void> initialisation() async {
       Hive.openBox('userNoBackup'),
       Hive.openBox('cache'),
     ]);
+
+    await _migrateOfflineLibraryToUserBox();
+
+    // Let the UI settle before resuming downloads the user already asked for.
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 5), resumeOfflineDownloads),
+    );
 
     // Nothing else removes cache entries nobody asks for again.
     unawaited(cleanupOldCacheEntries());

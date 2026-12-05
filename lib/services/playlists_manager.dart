@@ -107,6 +107,9 @@ void reloadPlaylistLibraryStateFromStorage() {
   pinnedPlaylistIds.value = List<String>.from(
     userBox.get('pinnedPlaylistIds', defaultValue: <String>[]),
   );
+  offlinePlaylistService.offlinePlaylists.value = List<dynamic>.from(
+    userBox.get('offlinePlaylists', defaultValue: <dynamic>[]) as List,
+  );
 }
 
 void _updateOnlineCache(Map? p) {
@@ -1481,6 +1484,6 @@ Future<void> syncOfflinePlaylistMetadata(Map updatedPlaylist) async {
     offlinePlaylists,
   );
   unawaited(
-    addOrUpdateData<List>('userNoBackup', 'offlinePlaylists', offlinePlaylists),
+    addOrUpdateData<List>('user', 'offlinePlaylists', offlinePlaylists),
   );
 }

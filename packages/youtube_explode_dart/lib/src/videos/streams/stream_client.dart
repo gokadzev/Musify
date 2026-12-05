@@ -215,10 +215,14 @@ class StreamClient {
   /// of the most likely clients with a cheap HEAD request and uses whichever
   /// one YouTube actually accepts for this URL. This adds one small extra
   /// request but means you can safely skip [ytClient]/[headers] entirely.
+  ///
+  /// [start] skips the first bytes of the stream, so an interrupted download
+  /// can continue from where it stopped.
   Stream<List<int>> get(
     StreamInfo streamInfo, {
     YoutubeApiClient? ytClient,
     Map<String, String>? headers,
+    int start = 0,
   }) async* {
     final Map<String, String> resolvedHeaders;
     if (ytClient != null || headers != null) {
@@ -234,6 +238,7 @@ class StreamClient {
       streamInfo,
       streamClient: this,
       headers: resolvedHeaders,
+      start: start,
     );
   }
 

@@ -45,7 +45,7 @@ void main() {
         },
       ]);
       await Hive.box('settings').put('language', 'pt');
-      await Hive.box('userNoBackup').put('offlineSongs', [song('download')]);
+      await Hive.box('user').put('offlineSongs', [song('download')]);
       final exported = await LibraryMergeService.exportLibrary(
         categories: {SyncCategory.favourites},
       );

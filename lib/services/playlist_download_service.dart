@@ -48,7 +48,7 @@ class OfflinePlaylistService {
 
   // List of playlists that are fully available offline
   final offlinePlaylists = ValueNotifier<List<dynamic>>(
-    Hive.box('userNoBackup').get('offlinePlaylists', defaultValue: []),
+    Hive.box('user').get('offlinePlaylists', defaultValue: []),
   );
 
   ValueNotifier<DownloadProgress> getProgressNotifier(String playlistId) {
@@ -98,11 +98,7 @@ class OfflinePlaylistService {
       },
     ];
     unawaited(
-      addOrUpdateData<List>(
-        'userNoBackup',
-        'offlinePlaylists',
-        offlinePlaylists.value,
-      ),
+      addOrUpdateData<List>('user', 'offlinePlaylists', offlinePlaylists.value),
     );
   }
 
@@ -255,7 +251,7 @@ class OfflinePlaylistService {
         offlinePlaylists.value = updatedPlaylists;
         unawaited(
           addOrUpdateData<List>(
-            'userNoBackup',
+            'user',
             'offlinePlaylists',
             offlinePlaylists.value,
           ),
@@ -382,7 +378,7 @@ class OfflinePlaylistService {
       offlinePlaylists.value = updatedPlaylists;
       unawaited(
         addOrUpdateData<List>(
-          'userNoBackup',
+          'user',
           'offlinePlaylists',
           offlinePlaylists.value,
         ),
@@ -433,11 +429,7 @@ class OfflinePlaylistService {
 
     offlinePlaylists.value = stillFullyOffline;
     unawaited(
-      addOrUpdateData<List>(
-        'userNoBackup',
-        'offlinePlaylists',
-        offlinePlaylists.value,
-      ),
+      addOrUpdateData<List>('user', 'offlinePlaylists', offlinePlaylists.value),
     );
   }
 
@@ -499,8 +491,9 @@ class OfflinePlaylistService {
       downloadProgressNotifiers.clear();
       activeDownloads.clear();
 
-      unawaited(addOrUpdateData<List>('userNoBackup', 'offlineSongs', []));
-      unawaited(addOrUpdateData<List>('userNoBackup', 'offlinePlaylists', []));
+      clearOfflineDownloadQueue();
+      unawaited(addOrUpdateData<List>('user', 'offlineSongs', []));
+      unawaited(addOrUpdateData<List>('user', 'offlinePlaylists', []));
 
       logger.log('All downloads deleted successfully');
     } catch (e, stackTrace) {
