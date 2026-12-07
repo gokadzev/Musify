@@ -13,6 +13,7 @@ environment:
 
 dependencies:
   app_links: ^7.2.2
+  audio_metadata_reader: ^1.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
   cached_network_image: ^4.0.7
@@ -37,9 +38,12 @@ dependencies:
   just_audio: ^0.10.6
   just_audio_media_kit:
     path: ./packages/just_audio_media_kit
+  local_audio_android:
+    path: ./packages/local_audio_android
   material_ui: ^1.11.1
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_audio: ^1.0.9
+  path: ^1.9.1
   path_provider: ^2.1.6
   receive_sharing_intent:
     path: ./packages/receive_sharing_intent

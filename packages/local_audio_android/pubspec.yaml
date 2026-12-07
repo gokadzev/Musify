@@ -1,0 +1,19 @@
+name: local_audio_android
+description: Android Storage Access Framework and metadata helper for local audio playback.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.gokadzev.musify.local_audio
+        pluginClass: LocalAudioAndroidPlugin

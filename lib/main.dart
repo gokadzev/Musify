@@ -39,6 +39,7 @@ import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/local_sync_service.dart';
 import 'package:musify/services/logger_service.dart';
 import 'package:musify/services/playlist_sharing.dart';
@@ -306,6 +307,7 @@ Future<void> initialisation() async {
   try {
     applicationDirPath =
         '${(await getApplicationDocumentsDirectory()).path}/Musify';
+    localFilesCacheDirPath = (await getTemporaryDirectory()).path;
     await FilePaths.ensureDirectoriesExist();
 
     Hive.init(applicationDirPath);
@@ -362,6 +364,13 @@ Future<void> initialisation() async {
       JustAudioMediaKit.ensureInitialized();
       audioHandler = MusifyAudioHandler();
     }
+
+    audioHandler.onLocalFileUnavailable = () {
+      final context = NavigationManager.parentNavigatorKey.currentContext;
+      final l10n = context?.l10n;
+      if (context == null || l10n == null) return;
+      showToast(context, l10n.localFileUnavailable);
+    };
 
     unawaited(initializeWindowsMediaControls());
     unawaited(initializeLinuxMediaControls());
