@@ -43,6 +43,7 @@ import 'package:musify/utilities/flutter_bottom_sheet.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/language_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
+import 'package:musify/utilities/sponsor_block_utils.dart';
 import 'package:musify/utilities/url_launcher.dart';
 import 'package:musify/widgets/bottom_sheet_bar.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
@@ -297,6 +298,26 @@ class SettingsPage extends StatelessWidget {
                 value: value,
                 onChanged: (value) => _toggleSponsorBlock(context, value),
               ),
+            );
+          },
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: sponsorBlockSupport,
+          builder: (_, enabled, __) {
+            if (!enabled) return const SizedBox.shrink();
+            return ValueListenableBuilder<List<String>>(
+              valueListenable: sponsorBlockCategoriesSetting,
+              builder: (_, categories, __) {
+                return CustomBar(
+                  context.l10n!.sponsorBlockCategories,
+                  FluentIcons.filter_24_regular,
+                  description: context.l10n!.sponsorBlockCategoriesCount(
+                    categories.length,
+                    sponsorBlockCategories.length,
+                  ),
+                  onTap: () => _showSponsorBlockCategoriesDialog(context),
+                );
+              },
             );
           },
         ),
@@ -970,6 +991,90 @@ class SettingsPage extends StatelessWidget {
     sponsorBlockSupport.value = value;
     showToast(context, context.l10n!.settingChangedMsg);
   }
+
+  void _showSponsorBlockCategoriesDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final l10n = dialogContext.l10n!;
+        return AlertDialog(
+          title: Text(l10n.sponsorBlockCategories),
+          contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          content: SizedBox(
+            width: 420,
+            child: ValueListenableBuilder<List<String>>(
+              valueListenable: sponsorBlockCategoriesSetting,
+              builder: (_, enabled, __) {
+                return ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final category in sponsorBlockCategories)
+                      CheckboxListTile(
+                        value: enabled.contains(category),
+                        title: Text(_sponsorBlockCategoryLabel(l10n, category)),
+                        subtitle: Text(
+                          _sponsorBlockCategoryDescription(l10n, category),
+                        ),
+                        onChanged: (value) =>
+                            _setSponsorBlockCategory(category, value ?? false),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).okButtonLabel,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _setSponsorBlockCategory(String category, bool enabled) {
+    final current = sponsorBlockCategoriesSetting.value;
+    final updated = [
+      for (final c in sponsorBlockCategories)
+        if (c == category ? enabled : current.contains(c)) c,
+    ];
+    sponsorBlockCategoriesSetting.value = updated;
+    addOrUpdateData<List>('settings', 'sponsorBlockCategories', updated);
+  }
+
+  String _sponsorBlockCategoryLabel(AppLocalizations l10n, String category) =>
+      switch (category) {
+        'music_offtopic' => l10n.sponsorBlockMusicOfftopic,
+        'sponsor' => l10n.sponsorBlockSponsor,
+        'selfpromo' => l10n.sponsorBlockSelfpromo,
+        'interaction' => l10n.sponsorBlockInteraction,
+        'preview' => l10n.sponsorBlockPreview,
+        'intro' => l10n.sponsorBlockIntro,
+        'outro' => l10n.sponsorBlockOutro,
+        'hook' => l10n.sponsorBlockHook,
+        'filler' => l10n.sponsorBlockFiller,
+        _ => category,
+      };
+
+  String _sponsorBlockCategoryDescription(
+    AppLocalizations l10n,
+    String category,
+  ) => switch (category) {
+    'music_offtopic' => l10n.sponsorBlockMusicOfftopicDescription,
+    'sponsor' => l10n.sponsorBlockSponsorDescription,
+    'selfpromo' => l10n.sponsorBlockSelfpromoDescription,
+    'interaction' => l10n.sponsorBlockInteractionDescription,
+    'preview' => l10n.sponsorBlockPreviewDescription,
+    'intro' => l10n.sponsorBlockIntroDescription,
+    'outro' => l10n.sponsorBlockOutroDescription,
+    'hook' => l10n.sponsorBlockHookDescription,
+    'filler' => l10n.sponsorBlockFillerDescription,
+    _ => '',
+  };
 
   void _toggleAutoPlayNext(BuildContext context, bool value) {
     addOrUpdateData<bool>('settings', 'playNextSongAutomatically', value);

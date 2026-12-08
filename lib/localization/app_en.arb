@@ -255,7 +255,41 @@
   "songRemoved": "Song removed",
   "songRemovedFromOffline": "Song is no longer available offline",
   "songs": "Songs",
+  "sponsorBlockCategories": "SponsorBlock categories",
+  "sponsorBlockCategoriesCount": "{enabled} of {total} enabled",
+  "@sponsorBlockCategoriesCount": {
+    "placeholders": {
+      "enabled": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "sponsorBlockDescription": "Skip sponsored segments in supported tracks.",
+  "sponsorBlockExcludeSong": "Don't use SponsorBlock on this song",
+  "sponsorBlockFiller": "Filler tangent",
+  "sponsorBlockFillerDescription": "Off-topic tangents and jokes. Very aggressive, it may cut parts of the song.",
+  "sponsorBlockHook": "Hook/greetings",
+  "sponsorBlockHookDescription": "Teasers and greetings at the start of the video.",
+  "sponsorBlockIncludeSong": "Use SponsorBlock on this song",
+  "sponsorBlockInteraction": "Interaction reminder",
+  "sponsorBlockInteractionDescription": "Reminders to like, subscribe or follow.",
+  "sponsorBlockIntro": "Intermission/intro animation",
+  "sponsorBlockIntroDescription": "An intro, title card or break without the actual content.",
+  "sponsorBlockMusicOfftopic": "Non-music section",
+  "sponsorBlockMusicOfftopicDescription": "Parts of a music video without music, like talking or a skit.",
+  "sponsorBlockOutro": "Endcards/credits",
+  "sponsorBlockOutroDescription": "Credits or end screens after the content.",
+  "sponsorBlockPreview": "Preview/recap",
+  "sponsorBlockPreviewDescription": "Clips of what is coming up or what came before.",
+  "sponsorBlockSelfpromo": "Unpaid/self promotion",
+  "sponsorBlockSelfpromoDescription": "Merch, donations or shout-outs to other channels.",
+  "sponsorBlockSongExcluded": "SponsorBlock will leave this song uncut from its next play",
+  "sponsorBlockSongIncluded": "SponsorBlock will cut this song again from its next play",
+  "sponsorBlockSponsor": "Sponsor",
+  "sponsorBlockSponsorDescription": "Paid promotion or advertisement.",
   "sponsorProject": "Sponsor the project",
   "spotifyCsvHint": "Paste CSV content here",
   "spotifyPlaylistAlreadyImporting": "An import is already in progress",

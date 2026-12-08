@@ -49,6 +49,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   required ValueListenable<bool> songOfflineStatus,
   required ValueNotifier<bool> songDownloadStatus,
   required bool showQueueActions,
+  String ytid = '',
   bool isRecentSong = false,
   bool canRename = false,
   bool canRemove = false,
@@ -138,6 +139,20 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         label: removeFromRecentlyPlayedText,
         colorScheme: colorScheme,
       ),
+    if (sponsorBlockSupport.value && ytid.isNotEmpty)
+      sponsorBlockExcludedSongs.value.contains(ytid)
+          ? buildPopupMenuItem<String>(
+              value: 'sponsor_block_include',
+              icon: FluentIcons.cut_24_regular,
+              label: l10n.sponsorBlockIncludeSong,
+              colorScheme: colorScheme,
+            )
+          : buildPopupMenuItem<String>(
+              value: 'sponsor_block_exclude',
+              icon: FluentIcons.cut_24_regular,
+              label: l10n.sponsorBlockExcludeSong,
+              colorScheme: colorScheme,
+            ),
     if (!offlineMode.value || songOfflineStatus.value)
       PopupMenuItem<String>(
         value: 'offline',
@@ -236,6 +251,19 @@ Future<void> _handleSongMenuAction({
         await removeFromRecentlyPlayed(ytid);
       } catch (e) {
         logger.log('Error removing from recently played', error: e);
+      }
+      break;
+    case 'sponsor_block_exclude':
+    case 'sponsor_block_include':
+      final excluded = value == 'sponsor_block_exclude';
+      await setSponsorBlockExcluded(ytid, excluded);
+      if (context.mounted) {
+        showToast(
+          context,
+          excluded
+              ? context.l10n!.sponsorBlockSongExcluded
+              : context.l10n!.sponsorBlockSongIncluded,
+        );
       }
       break;
     case 'offline':
@@ -652,6 +680,7 @@ class _SongBarState extends State<SongBar> {
       songOfflineStatus: _songOfflineStatus,
       songDownloadStatus: _songDownloadStatus,
       showQueueActions: widget.showQueueActions,
+      ytid: _ytid,
       isRecentSong: widget.isRecentSong == true,
       canRename: canRename,
       canRemove: widget.onRemove != null,

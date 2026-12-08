@@ -26,6 +26,7 @@ import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/utilities/language_utils.dart';
+import 'package:musify/utilities/sponsor_block_utils.dart';
 
 // Preferences
 
@@ -56,6 +57,37 @@ final wrappedEnabled = ValueNotifier<bool>(
 final sponsorBlockSupport = ValueNotifier<bool>(
   Hive.box('settings').get('sponsorBlockSupport', defaultValue: false),
 );
+
+/// The SponsorBlock categories that are skipped.
+final sponsorBlockCategoriesSetting = ValueNotifier<List<String>>(
+  _readSponsorBlockCategories(),
+);
+
+/// Songs SponsorBlock leaves untouched, by YouTube ID.
+final sponsorBlockExcludedSongs = ValueNotifier<Set<String>>(
+  _readSponsorBlockExcludedSongs(),
+);
+
+List<String> _readSponsorBlockCategories() {
+  final settings = Hive.box('settings');
+  final stored = settings.get('sponsorBlockCategories');
+  final enabled = settings.get('sponsorBlockSupport', defaultValue: false);
+  final categories = resolveSponsorBlockCategories(
+    stored,
+    sponsorBlockEnabled: enabled == true,
+  );
+  // Users who had SponsorBlock on before categories existed keep what it
+  // skipped then, even if they turn it off and on again later.
+  if (stored is! List && enabled == true) {
+    settings.put('sponsorBlockCategories', categories);
+  }
+  return categories;
+}
+
+Set<String> _readSponsorBlockExcludedSongs() {
+  final stored = Hive.box('settings').get('sponsorBlockExcludedSongs');
+  return stored is List ? {for (final id in stored) id.toString()} : {};
+}
 
 final externalRecommendations = ValueNotifier<bool>(
   Hive.box('settings').get('externalRecommendations', defaultValue: false),
@@ -172,6 +204,8 @@ void reloadSettingsFromStorage() {
     'sponsorBlockSupport',
     defaultValue: false,
   );
+  sponsorBlockCategoriesSetting.value = _readSponsorBlockCategories();
+  sponsorBlockExcludedSongs.value = _readSponsorBlockExcludedSongs();
   externalRecommendations.value = settings.get(
     'externalRecommendations',
     defaultValue: false,
