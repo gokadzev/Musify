@@ -84,6 +84,18 @@ List<String> _readSponsorBlockCategories() {
   return categories;
 }
 
+/// Stores the categories in use if none are stored yet. Call it before
+/// SponsorBlock is turned on or off, so that the choice made from the state it
+/// had until now (the old categories if it was on, the new defaults if not)
+/// does not change with the switch.
+Future<void> pinSponsorBlockCategories() async {
+  final settings = Hive.box('settings');
+  final categories = sponsorBlockCategoriesSetting.value;
+  if (settings.get('sponsorBlockCategories') is! List) {
+    await settings.put('sponsorBlockCategories', categories);
+  }
+}
+
 Set<String> _readSponsorBlockExcludedSongs() {
   final stored = Hive.box('settings').get('sponsorBlockExcludedSongs');
   return stored is List ? {for (final id in stored) id.toString()} : {};

@@ -160,6 +160,24 @@ void main() {
       expect(Hive.box('settings').get('sponsorBlockCategories'), isNull);
     });
 
+    test('turning it on keeps the defaults it was showing', () async {
+      expect(
+        sponsorBlockCategoriesSetting.value,
+        defaultSponsorBlockCategories,
+      );
+
+      // What the settings switch does.
+      await pinSponsorBlockCategories();
+      await Hive.box('settings').put('sponsorBlockSupport', true);
+      sponsorBlockSupport.value = true;
+      reloadSettingsFromStorage();
+
+      expect(
+        sponsorBlockCategoriesSetting.value,
+        defaultSponsorBlockCategories,
+      );
+    });
+
     test('excluding a song is stored and can be undone', () async {
       sponsorBlockSupport.value = true;
       expect(shouldApplySponsorBlock('song'), isTrue);
