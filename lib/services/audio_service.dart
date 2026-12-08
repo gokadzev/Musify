@@ -35,11 +35,13 @@ import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/subsonic_service.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/media_duration.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/utilities/platform_utils.dart';
 import 'package:musify/utilities/queue_entry_utils.dart';
+import 'package:musify/utilities/song_source.dart';
 import 'package:rxdart/rxdart.dart';
 
 class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
@@ -911,7 +913,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
 
     final baseYtid = _getCurrentSongForRecommendations()?['ytid']?.toString();
-    if (baseYtid == null || baseYtid.isEmpty || isLocalSongId(baseYtid)) return;
+    if (baseYtid == null || baseYtid.isEmpty || isNonYouTubeSongId(baseYtid))
+      return;
 
     try {
       final knownYtids = <String>{};
@@ -1469,7 +1472,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             final ytid = nextSong['ytid'];
 
             if (ytid != null &&
-                !isLocalSongId(ytid) &&
+                !isNonYouTubeSongId(ytid) &&
                 !isSongAlreadyOffline(ytid) &&
                 !_preloadedYtIds.contains(ytid) &&
                 !_preloadingYtIds.contains(ytid)) {
@@ -1506,7 +1509,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   Future<void> _preloadSingleSongControlled(Map nextSong) async {
     final ytid = nextSong['ytid'];
-    if (ytid == null || isLocalSongId(ytid)) return;
+    if (ytid == null || isNonYouTubeSongId(ytid)) return;
 
     _preloadingYtIds.add(ytid);
     _activePreloadCount++;
@@ -2002,6 +2005,14 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       return _PlaybackSource(songUrl: source, isOffline: true);
     }
 
+    if (id is String && isSubsonicSongId(id)) {
+      if (offlineMode.value) return null;
+      final url = subsonicStreamUrl(id);
+      return url == null
+          ? null
+          : _PlaybackSource(songUrl: url, isOffline: false);
+    }
+
     final isOffline = await _resolveOfflineAndSetPaths(songData);
     if (!isOffline && offlineMode.value) {
       logger.log(
@@ -2391,7 +2402,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             ? AudioSource.uri(Uri.parse(songUrl), tag: tag)
             : AudioSource.file(songUrl, tag: tag);
 
-        if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
+        if (sponsorBlockSupport.value && !isNonYouTubeSongId(song['ytid'])) {
           return _applyOfflineSponsorBlock(fileSource, song['ytid']) ??
               fileSource;
         }
@@ -2402,15 +2413,21 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final uri = Uri.parse(songUrl);
       final needsClientHeaders =
           song['isLive'] != true && uri.host.endsWith('googlevideo.com');
+      final fromOwnServer = isSubsonicSongId(song['ytid']);
       final audioSource = AudioSource.uri(
         uri,
         headers: needsClientHeaders
             ? streamPlaybackHeaders(song['ytid']?.toString())
+            // Headers route the stream through just_audio's 127.0.0.1 proxy,
+            // so a plain-HTTP server on the LAN or a tailnet plays without
+            // allowing cleartext traffic app-wide.
+            : fromOwnServer
+            ? const {'User-Agent': 'Musify'}
             : null,
         tag: tag,
       );
 
-      if (!sponsorBlockSupport.value) {
+      if (!sponsorBlockSupport.value || fromOwnServer) {
         return audioSource;
       }
 

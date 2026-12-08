@@ -31,7 +31,6 @@ import 'package:musify/constants/clients.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
-import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
@@ -39,6 +38,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/map_utils.dart';
+import 'package:musify/utilities/song_source.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _autoPickMaxDuration = Duration(minutes: 8);
@@ -383,7 +383,7 @@ Future<void> updateSongLikeStatus(
   Map? songData,
 }) async {
   final normalizedSongId = songId?.toString().trim() ?? '';
-  if (normalizedSongId.isEmpty || isLocalSongId(normalizedSongId)) return;
+  if (normalizedSongId.isEmpty || isNonYouTubeSongId(normalizedSongId)) return;
 
   final updateToken = ++_songLikeUpdateToken;
   _latestSongLikeUpdateTokens[normalizedSongId] = updateToken;
@@ -766,7 +766,7 @@ Future<void> invalidateSongStreamCache(String songId) async {
 /// Fetches the best available audio stream for a song.
 Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
   try {
-    if (songId == null || songId.isEmpty || isLocalSongId(songId)) {
+    if (songId == null || songId.isEmpty || isNonYouTubeSongId(songId)) {
       return null;
     }
 
@@ -805,7 +805,7 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
 
 /// Resolves a playable stream URL for a song (cached when possible).
 Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
-  if (isLocalSongId(songId)) return null;
+  if (isNonYouTubeSongId(songId)) return null;
   try {
     if (songId.isEmpty) {
       logger.log('fetchSongStreamUrl: songId is empty');
@@ -855,7 +855,7 @@ Future<Map<String, dynamic>> getSongDetails(
   int songIndex,
   String songId,
 ) async {
-  if (isLocalSongId(songId)) return {};
+  if (isNonYouTubeSongId(songId)) return {};
   try {
     final song = await ytClient.videos.get(songId);
     return returnSongLayout(songIndex, song);
@@ -924,7 +924,7 @@ Future<bool> makeSongOffline(dynamic song) async {
   try {
     final String? ytid = song['ytid'];
 
-    if (ytid == null || ytid.isEmpty || isLocalSongId(ytid)) {
+    if (ytid == null || ytid.isEmpty || isNonYouTubeSongId(ytid)) {
       logger.log('makeSongOffline: song["ytid"] is null or empty');
       return false;
     }
@@ -1116,7 +1116,7 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
 /// is never fetched again.
 Future<void> cacheSponsorBlockSegments(String ytid) async {
   try {
-    if (isLocalSongId(ytid)) return;
+    if (isNonYouTubeSongId(ytid)) return;
     if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so
@@ -1212,7 +1212,7 @@ const recentlyPlayedSongsLimit = 100;
 /// request when registering offline songs whose metadata is already available
 /// locally (e.g. from [userOfflineSongs]).
 Future<void> updateRecentlyPlayed(dynamic songId, {Map? songFallback}) async {
-  if (isLocalSongId(songId)) return;
+  if (isNonYouTubeSongId(songId)) return;
   try {
     final now = DateTime.now();
 

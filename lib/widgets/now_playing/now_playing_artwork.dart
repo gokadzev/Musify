@@ -26,10 +26,10 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/services/common_services.dart';
-import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/async_loader.dart';
+import 'package:musify/utilities/song_source.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/now_playing/synced_lyrics_view.dart';
 import 'package:musify/widgets/song_artwork.dart';
@@ -69,7 +69,7 @@ class NowPlayingArtwork extends StatelessWidget {
       onTapFlipping:
           !offlineMode.value &&
           !(metadata.extras?['isLive'] ?? false) &&
-          !isLocalSongId(metadata.extras?['ytid']),
+          !isNonYouTubeSongId(metadata.extras?['ytid']),
       controller: lyricsController,
       frontWidget: DecoratedBox(
         decoration: BoxDecoration(
@@ -149,7 +149,7 @@ class _LyricsViewState extends State<_LyricsView> {
   }
 
   void _resolveIfNeeded() {
-    if (isLocalSongId(widget.metadata.extras?['ytid'])) {
+    if (isNonYouTubeSongId(widget.metadata.extras?['ytid'])) {
       _resolvedKey = null;
       _lyricsFuture = Future.value();
       return;
@@ -239,7 +239,7 @@ String _normalizeCodec(String codec) => switch (codec) {
 
 /// Resolves a song's stored or playback audio quality, or null if unavailable.
 Future<_AudioQualityInfo?> _resolveAudioQuality(String ytid) async {
-  if (isLocalSongId(ytid)) return null;
+  if (isNonYouTubeSongId(ytid)) return null;
   final offlineSong = getOfflineSongByYtid(ytid);
   final offlineBitrate = offlineSong['audioBitrateKbps'] as int?;
   final offlineCodec = offlineSong['audioCodec'] as String?;
