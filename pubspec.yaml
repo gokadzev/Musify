@@ -44,8 +44,11 @@ dependencies:
   receive_sharing_intent:
     path: ./packages/receive_sharing_intent
   rxdart: ^0.28.0
+  secure_web_session:
+    path: ./packages/secure_web_session
   share_plus: ^13.3.1
   url_launcher: ^6.3.3
+  webview_flutter: ^4.14.1
   youtube_explode_dart:
     path: ./packages/youtube_explode_dart
   youtube_music_explode_dart:

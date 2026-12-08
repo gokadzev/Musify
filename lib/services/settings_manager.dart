@@ -131,6 +131,15 @@ final localSyncLastSyncedAt = ValueNotifier<DateTime?>(
   _readDateTimeSetting('localSyncLastSyncedAt'),
 );
 
+final ytmHistoryEnabled = ValueNotifier<bool>(
+  Hive.box('settings').get('ytmHistoryEnabled', defaultValue: false),
+);
+
+final ytmHistoryThreshold = ValueNotifier<String>(
+  Hive.box('settings')
+      .get('ytmHistoryThreshold', defaultValue: 'thirtySeconds'),
+);
+
 // Non-storage notifiers
 
 var sleepTimerNotifier = ValueNotifier<Duration?>(null);
@@ -237,4 +246,13 @@ void reloadSettingsFromStorage() {
   );
 
   localSyncLastSyncedAt.value = _readDateTimeSetting('localSyncLastSyncedAt');
+
+  ytmHistoryEnabled.value = settings.get(
+    'ytmHistoryEnabled',
+    defaultValue: false,
+  );
+  ytmHistoryThreshold.value = settings.get(
+    'ytmHistoryThreshold',
+    defaultValue: 'thirtySeconds',
+  );
 }
