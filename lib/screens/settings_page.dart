@@ -989,10 +989,9 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _toggleSponsorBlock(BuildContext context, bool value) async {
     await pinSponsorBlockCategories();
-    if (!context.mounted) return;
-    addOrUpdateData<bool>('settings', 'sponsorBlockSupport', value);
     sponsorBlockSupport.value = value;
-    showToast(context, context.l10n!.settingChangedMsg);
+    await addOrUpdateData<bool>('settings', 'sponsorBlockSupport', value);
+    if (context.mounted) showToast(context, context.l10n!.settingChangedMsg);
   }
 
   void _showSponsorBlockCategoriesDialog(BuildContext context) {
