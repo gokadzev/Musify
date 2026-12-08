@@ -16,10 +16,7 @@ void main() {
       expect(uri.queryParameters['videoID'], 'abc123');
       expect(uri.queryParameters['actionType'], 'skip');
       expect(uri.queryParametersAll['category'], sponsorBlockCategories);
-      expect(
-        uri.query,
-        contains('category=music_offtopic&category=sponsor'),
-      );
+      expect(uri.query, contains('category=music_offtopic&category=sponsor'));
       expect(uri.queryParametersAll['category'], contains('preview'));
       expect(uri.queryParametersAll['category'], contains('filler'));
     });
