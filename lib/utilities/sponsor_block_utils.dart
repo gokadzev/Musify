@@ -39,12 +39,12 @@ const sponsorBlockCategories = <String>[
 /// The categories skipped before they could be chosen. Users who had
 /// SponsorBlock turned on keep exactly these until they change them.
 const legacySponsorBlockCategories = <String>[
+  'music_offtopic',
   'sponsor',
   'selfpromo',
   'interaction',
   'intro',
   'outro',
-  'music_offtopic',
 ];
 
 /// The categories skipped by default for anyone else. `filler` and `hook` are

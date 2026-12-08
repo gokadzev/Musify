@@ -139,20 +139,23 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         label: removeFromRecentlyPlayedText,
         colorScheme: colorScheme,
       ),
-    if (sponsorBlockSupport.value && ytid.isNotEmpty)
-      sponsorBlockExcludedSongs.value.contains(ytid)
-          ? buildPopupMenuItem<String>(
-              value: 'sponsor_block_include',
-              icon: FluentIcons.cut_24_regular,
-              label: l10n.sponsorBlockIncludeSong,
-              colorScheme: colorScheme,
-            )
-          : buildPopupMenuItem<String>(
-              value: 'sponsor_block_exclude',
-              icon: FluentIcons.cut_24_regular,
-              label: l10n.sponsorBlockExcludeSong,
-              colorScheme: colorScheme,
-            ),
+    if (sponsorBlockSupport.value &&
+        ytid.isNotEmpty &&
+        !sponsorBlockExcludedSongs.value.contains(ytid))
+      buildPopupMenuItem<String>(
+        value: 'sponsor_block_exclude',
+        icon: FluentIcons.cut_24_regular,
+        label: l10n.sponsorBlockExcludeSong,
+        colorScheme: colorScheme,
+      ),
+    if (sponsorBlockSupport.value &&
+        sponsorBlockExcludedSongs.value.contains(ytid))
+      buildPopupMenuItem<String>(
+        value: 'sponsor_block_include',
+        icon: FluentIcons.cut_24_regular,
+        label: l10n.sponsorBlockIncludeSong,
+        colorScheme: colorScheme,
+      ),
     if (!offlineMode.value || songOfflineStatus.value)
       PopupMenuItem<String>(
         value: 'offline',
