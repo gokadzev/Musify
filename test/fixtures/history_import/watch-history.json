@@ -1,0 +1,42 @@
+[
+  {
+    "header": "YouTube Music",
+    "title": "Watched First Song",
+    "titleUrl": "https://music.youtube.com/watch?v=AAAAAAAAAAA",
+    "subtitles": [
+      {
+        "name": "Artist One - Topic",
+        "url": "https://www.youtube.com/channel/UC0000000000000000000000"
+      }
+    ],
+    "time": "2025-04-05T18:20:00.123Z",
+    "products": ["YouTube"],
+    "activityControls": ["YouTube watch history"]
+  },
+  {
+    "header": "YouTube",
+    "title": "Watched A Video",
+    "titleUrl": "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+    "subtitles": [{"name": "Some Channel", "url": "https://www.youtube.com/channel/UC1"}],
+    "time": "2025-04-05T19:00:00.000Z",
+    "products": ["YouTube"],
+    "activityControls": ["YouTube watch history"]
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Vous avez regardé Chanson Quatre",
+    "titleUrl": "https://music.youtube.com/watch?v=CCCCCCCCCCC&list=RDAMVM",
+    "subtitles": [{"name": "Artiste Quatre", "url": "https://www.youtube.com/channel/UC2"}],
+    "time": "2025-04-06T07:00:00Z",
+    "products": ["YouTube"],
+    "activityControls": ["YouTube watch history"]
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Watched https://music.youtube.com/watch?v=DDDDDDDDDDD",
+    "titleUrl": "https://music.youtube.com/watch?v=DDDDDDDDDDD",
+    "time": "2025-04-06T08:00:00Z",
+    "products": ["YouTube"],
+    "activityControls": ["YouTube watch history"]
+  }
+]
