@@ -1,5 +1,8 @@
+import 'dart:ui' show Locale;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
@@ -188,22 +191,31 @@ class AndroidAutoBrowser {
     ),
   ];
 
+  /// The car shows these labels, so they follow the language picked in the
+  /// app, with English for a locale the app has no translation for.
+  AppLocalizations get _l10n {
+    try {
+      return lookupAppLocalizations(languageSetting);
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
   String? _emptyCategoryMessage(String parentMediaId) {
+    final l10n = _l10n;
     switch (parentMediaId) {
       case _rootQueue:
-        return 'Nothing in the queue yet';
+        return l10n.noSongsInQueue;
       case _rootLiked:
-        return 'No liked songs yet';
       case _rootOffline:
-        return 'Nothing downloaded yet';
       case _rootRecent:
-        return 'Nothing played yet';
+        return l10n.nothingHereYet;
       case _rootPlaylists:
-        return 'No playlists yet';
+        return l10n.noPlaylistsAdded;
     }
     return _parsePlaylistMediaId(parentMediaId) == null
         ? null
-        : 'This playlist is empty';
+        : l10n.playlistEmpty;
   }
 
   MediaItem _playlistMediaItem(Map playlist, String id) {
@@ -300,16 +312,17 @@ class AndroidAutoBrowser {
     }
 
     if (parentMediaId == AudioService.browsableRootId) {
+      final l10n = _l10n;
       return [
-        _browsableCategory(_rootQueue, 'Now Playing Queue'),
-        _browsableCategory(_rootLiked, 'Liked Songs'),
+        _browsableCategory(_rootQueue, l10n.queue),
+        _browsableCategory(_rootLiked, l10n.likedSongs),
         _browsableCategory(
           _rootPlaylists,
-          'Playlists',
+          l10n.playlists,
           playableHint: AndroidContentStyle.gridItemHintValue,
         ),
-        _browsableCategory(_rootOffline, 'Downloaded'),
-        _browsableCategory(_rootRecent, 'Recently Played'),
+        _browsableCategory(_rootOffline, l10n.offlineSongs),
+        _browsableCategory(_rootRecent, l10n.recentlyPlayed),
       ];
     }
 
