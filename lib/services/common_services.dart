@@ -31,6 +31,7 @@ import 'package:musify/constants/clients.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
@@ -363,7 +364,7 @@ Future<void> updateSongLikeStatus(
   Map? songData,
 }) async {
   final normalizedSongId = songId?.toString().trim() ?? '';
-  if (normalizedSongId.isEmpty) return;
+  if (normalizedSongId.isEmpty || isLocalSongId(normalizedSongId)) return;
 
   final updateToken = ++_songLikeUpdateToken;
   _latestSongLikeUpdateTokens[normalizedSongId] = updateToken;
@@ -746,8 +747,7 @@ Future<void> invalidateSongStreamCache(String songId) async {
 /// Fetches the best available audio stream for a song.
 Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
   try {
-    if (songId == null || songId.isEmpty) {
-      logger.log('fetchBestAudioStream: songId is null or empty');
+    if (songId == null || songId.isEmpty || isLocalSongId(songId)) {
       return null;
     }
 
@@ -786,6 +786,7 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
 
 /// Resolves a playable stream URL for a song (cached when possible).
 Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
+  if (isLocalSongId(songId)) return null;
   try {
     if (songId.isEmpty) {
       logger.log('fetchSongStreamUrl: songId is empty');
@@ -835,6 +836,7 @@ Future<Map<String, dynamic>> getSongDetails(
   int songIndex,
   String songId,
 ) async {
+  if (isLocalSongId(songId)) return {};
   try {
     final song = await ytClient.videos.get(songId);
     return returnSongLayout(songIndex, song);
@@ -903,7 +905,7 @@ Future<bool> makeSongOffline(dynamic song) async {
   try {
     final String? ytid = song['ytid'];
 
-    if (ytid == null || ytid.isEmpty) {
+    if (ytid == null || ytid.isEmpty || isLocalSongId(ytid)) {
       logger.log('makeSongOffline: song["ytid"] is null or empty');
       return false;
     }
@@ -1095,6 +1097,7 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
 /// is never fetched again.
 Future<void> cacheSponsorBlockSegments(String ytid) async {
   try {
+    if (isLocalSongId(ytid)) return;
     if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so
@@ -1190,6 +1193,7 @@ const recentlyPlayedSongsLimit = 100;
 /// request when registering offline songs whose metadata is already available
 /// locally (e.g. from [userOfflineSongs]).
 Future<void> updateRecentlyPlayed(dynamic songId, {Map? songFallback}) async {
+  if (isLocalSongId(songId)) return;
   try {
     final now = DateTime.now();
 
