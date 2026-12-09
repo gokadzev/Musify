@@ -1,3 +1,5 @@
+import 'dart:ui' show Locale;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:musify/extensions/l10n.dart';
@@ -193,10 +195,17 @@ class AndroidAutoBrowser {
 
   /// The app's translations, from the navigator's context. Android Auto can
   /// browse while the app's UI is not running, with no context to read: the
-  /// language picked in the app is used directly then.
-  AppLocalizations get _l10n =>
-      NavigationManager.parentNavigatorKey.currentContext?.l10n ??
-      lookupAppLocalizations(languageSetting);
+  /// language picked in the app is used directly then, or English if the
+  /// settings cannot be read.
+  AppLocalizations get _l10n {
+    final l10n = NavigationManager.parentNavigatorKey.currentContext?.l10n;
+    if (l10n != null) return l10n;
+    try {
+      return lookupAppLocalizations(languageSetting);
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
 
   String? _emptyCategoryMessage(String parentMediaId) {
     final l10n = _l10n;
