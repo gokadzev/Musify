@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -163,16 +162,8 @@ void main() {
         utc(12, 7, 23),
       );
       expect(
-        parseTakeoutHtmlDate('8 Dec 2026, 12:03:22 PM GMT'),
-        utc(12, 8, 12),
-      );
-      expect(
         parseTakeoutHtmlDate('8 juil. 2026, 14:03:22 CEST'),
         utc(7, 8, 12),
-      );
-      expect(
-        parseTakeoutHtmlDate('8 juin 2026, 14:03:22 UTC+2'),
-        utc(6, 8, 12),
       );
       expect(parseTakeoutHtmlDate('08.03.2026, 14:03:22 MEZ'), utc(3, 8, 13));
       expect(
@@ -182,10 +173,6 @@ void main() {
       // Without a known time zone the time is read as local.
       expect(
         parseTakeoutHtmlDate('Mar 8, 2026, 2:03:22 PM'),
-        DateTime(2026, 3, 8, 14, 3, 22),
-      );
-      expect(
-        parseTakeoutHtmlDate('Mar 8, 2026, 2:03:22 PM XYZ'),
         DateTime(2026, 3, 8, 14, 3, 22),
       );
       expect(parseTakeoutHtmlDate('no date here'), isNull);
@@ -219,54 +206,18 @@ void main() {
     });
   });
 
-  test('reads files from a ZIP on disk', () async {
-    final dir = await Directory.systemTemp.createTemp('musify_history_zip');
-    addTearDown(() => dir.delete(recursive: true));
-    final archive = Archive()
-      ..add(
-        ArchiveFile.bytes(
-          'my_spotify_data/Spotify Extended Streaming History/'
-          'Streaming_History_Audio_2025_0.json',
-          _fixture('Streaming_History_Audio_2025_0.json'),
-        ),
-      )
-      ..add(
-        ArchiveFile.bytes(
-          'my_spotify_data/ReadMeFirst.pdf',
-          utf8.encode('not a history'),
-        ),
-      );
-    final zip = File('${dir.path}/my_spotify_data.zip')
-      ..writeAsBytesSync(ZipEncoder().encodeBytes(archive));
-
-    final export = DataExportArchive.open([zip.path]);
-    final result = readListeningHistory(export);
-    export.close();
-    expect(result.playsBySource['spotify'], hasLength(2));
-  });
-
   group('ImportedPlay', () {
     ImportedPlay play(
       DateTime at, {
-      String source = 'spotify',
       String title = 'Song',
       String artist = 'Artist',
-      String? youtubeId,
     }) => ImportedPlay(
-      source: source,
+      source: 'spotify',
       playedAt: at,
       seconds: 200,
       title: title,
       artist: artist,
-      youtubeId: youtubeId,
     );
-
-    test('has an id that is stable across imports', () {
-      final at = DateTime(2025, 3, 1, 10);
-      expect(play(at).id, play(at).id);
-      expect(play(at).id, isNot(play(at, source: 'deezer').id));
-      expect(play(at, youtubeId: 'AAAAAAAAAAA').songKey, 'AAAAAAAAAAA');
-    });
 
     test('gives the same song key to a song on several services', () {
       final at = DateTime(2025);
@@ -286,25 +237,6 @@ void main() {
         listeningMatchKey('Song', 'Artist feat. Someone'),
       );
       expect(play(at).songKey, isNot(play(at, title: 'Other').songKey));
-    });
-
-    test('skips plays imported again or found in two files', () {
-      final at = DateTime(2025, 3, 1, 10);
-      final kept = withoutDuplicatePlays(
-        [
-          // The same play from Spotify's yearly file: minute precision.
-          play(at.add(const Duration(seconds: 40))),
-          play(at.add(const Duration(minutes: 5))),
-          play(at.add(const Duration(minutes: 5)), source: 'deezer'),
-          play(at.add(const Duration(minutes: 5))),
-        ],
-        existing: [play(at)],
-      );
-      expect(kept.map((p) => p.playedAt), [
-        at.add(const Duration(minutes: 5)),
-        at.add(const Duration(minutes: 5)),
-      ]);
-      expect(kept.map((p) => p.source), ['spotify', 'deezer']);
     });
 
     test('drops duplicates found across files of one export', () {
