@@ -104,6 +104,8 @@ void reloadSongLibraryStateFromStorage() {
 // Timeouts and durations used across manifest fetching and cache validation.
 const Duration _manifestTimeout = Duration(seconds: 30);
 const Duration _cacheValidationDuration = Duration(hours: 1);
+const Duration _urlValidationTimeout = Duration(seconds: 3);
+const Duration _urlExpiryMargin = Duration(minutes: 1);
 
 /// Fetches a stream manifest for a song, honoring proxy settings.
 Future<StreamManifest?> _fetchStreamManifest(String songId) async {
@@ -147,6 +149,12 @@ Future<String?> _getCachedSongUrl(
     return null;
   }
 
+  if (_isUrlExpired(cachedUrl)) {
+    await deleteData('cache', cacheKey);
+    await deleteData('cache', '${cacheKey}_date');
+    return null;
+  }
+
   final cacheBox = await Hive.openBox('cache');
   final cacheDate = cacheBox.get('${cacheKey}_date') as DateTime?;
   final now = DateTime.now();
@@ -166,13 +174,24 @@ Future<String?> _getCachedSongUrl(
   return null;
 }
 
+/// Whether a stream URL's `expire` timestamp (Unix seconds) has passed.
+/// URLs without a parsable `expire` are reported as not expired.
+bool _isUrlExpired(String url) {
+  final expire = int.tryParse(
+    Uri.tryParse(url)?.queryParameters['expire'] ?? '',
+  );
+  if (expire == null) return false;
+  final expiresAt = DateTime.fromMillisecondsSinceEpoch(expire * 1000)
+      .subtract(_urlExpiryMargin);
+  return DateTime.now().isAfter(expiresAt);
+}
+
 /// Checks if a cached URL still responds successfully.
 Future<bool> _validateCachedUrl(String songId, String cachedUrl) async {
   try {
-    final response = await http.head(
-      Uri.parse(cachedUrl),
-      headers: streamPlaybackHeaders(songId),
-    );
+    final response = await http
+        .head(Uri.parse(cachedUrl), headers: streamPlaybackHeaders(songId))
+        .timeout(_urlValidationTimeout);
     return response.statusCode >= 200 && response.statusCode < 300;
   } catch (_) {
     return false;
