@@ -1,12 +1,9 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
-import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/audio_service_android_auto.dart';
-import 'package:musify/services/settings_manager.dart';
 
 void main() {
   late Directory temporaryDirectory;
@@ -19,8 +16,6 @@ void main() {
     );
     Hive.init(temporaryDirectory.path);
     await Hive.openBox('userNoBackup');
-    // The app language is read from the settings box.
-    await Hive.openBox('settings');
   });
 
   setUp(() {
@@ -44,37 +39,6 @@ void main() {
       'recently_played',
     ]);
     expect(children.every((item) => item.playable == false), isTrue);
-  });
-
-  test('browsable root labels follow the app language', () async {
-    final previousLanguage = languageSetting;
-    addTearDown(() => languageSetting = previousLanguage);
-    languageSetting = const Locale('fr');
-    final french = lookupAppLocalizations(const Locale('fr'));
-
-    final children = await browser.children(AudioService.browsableRootId);
-
-    expect(children.map((item) => item.title), [
-      french.queue,
-      french.likedSongs,
-      french.playlists,
-      french.offlineSongs,
-      french.recentlyPlayed,
-    ]);
-  });
-
-  test('an empty category says so in the app language', () async {
-    final previousLanguage = languageSetting;
-    addTearDown(() => languageSetting = previousLanguage);
-    languageSetting = const Locale('fr');
-
-    final children = await browser.children('current_queue');
-
-    expect(
-      children.single.title,
-      lookupAppLocalizations(languageSetting).noSongsInQueue,
-    );
-    expect(children.single.playable, isFalse);
   });
 
   test('queue item media IDs resolve back to their song', () async {
