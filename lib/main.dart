@@ -24,9 +24,11 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +36,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/screens/local_sync_page.dart';
 import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/backup/auto_backup_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
@@ -126,6 +129,7 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
     super.initState();
 
     WidgetsBinding.instance.addObserver(this);
+    AutoBackupService.instance.failures.addListener(_onAutoBackupFailed);
 
     if (isMobilePlatform) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -214,6 +218,7 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(LocalSyncService.instance.syncOnResume());
+      unawaited(AutoBackupService.instance.runIfDue());
     }
     super.didChangeAppLifecycleState(state);
     // Persist listening stats when the app leaves the foreground. This is the
@@ -230,9 +235,25 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
     }
   }
 
+  void _onAutoBackupFailed() {
+    if (AutoBackupService.instance.failures.value == null) return;
+    AutoBackupService.instance.failures.value = null;
+    final context = NavigationManager().context;
+    if (!context.mounted) return;
+    showToastWithButton(
+      context,
+      context.l10n!.autoBackupFailedToast,
+      context.l10n!.autoBackup,
+      () => context.push('/settings/backup'),
+      icon: FluentIcons.error_circle_24_regular,
+      duration: const Duration(seconds: 6),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AutoBackupService.instance.failures.removeListener(_onAutoBackupFailed);
     offlineMode.removeListener(_onOfflineModeChanged);
     PlatformDispatcher.instance.onPlatformBrightnessChanged = null;
 
@@ -321,6 +342,8 @@ Future<void> initialisation() async {
 
     // Nothing else removes cache entries nobody asks for again.
     unawaited(cleanupOldCacheEntries());
+
+    AutoBackupService.instance.initialise();
 
     unawaited(() async {
       try {
