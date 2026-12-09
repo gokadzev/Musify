@@ -1,0 +1,142 @@
+/*
+ *     Copyright (C) 2026 Valeri Gokadze
+ *
+ *     Musify is free software: you can redistribute it and/or modify
+ *     it under the terms of the GNU General Public License as published by
+ *     the Free Software Foundation, either version 3 of the License, or
+ *     (at your option) any later version.
+ *
+ *     Musify is distributed in the hope that it will be useful,
+ *     but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *     GNU General Public License for more details.
+ *
+ *     You should have received a copy of the GNU General Public License
+ *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ *
+ *     For more information about Musify, including how to contribute,
+ *     please visit: https://github.com/gokadzev/Musify
+ */
+
+import 'package:musify/utilities/listening_stats_utils.dart';
+
+const wrappedTopLimit = 5;
+
+class WrappedSongStat {
+  WrappedSongStat(this.song)
+    : plays = _readInt(song['playCount']),
+      seconds = _readInt(song['seconds']);
+
+  final Map<String, dynamic> song;
+  final int plays;
+  final int seconds;
+}
+
+class WrappedArtistStat {
+  WrappedArtistStat(this.name);
+
+  final String name;
+  int plays = 0;
+  int seconds = 0;
+}
+
+class WrappedSummary {
+  const WrappedSummary({
+    required this.year,
+    required this.totalSeconds,
+    required this.topSongs,
+    required this.topArtists,
+    required this.topSongByMonth,
+    required this.topMonth,
+  });
+
+  final int year;
+  final int totalSeconds;
+  final List<WrappedSongStat> topSongs;
+  final List<WrappedArtistStat> topArtists;
+
+  /// Month number (1-12) to that month's most played song.
+  final Map<int, WrappedSongStat> topSongByMonth;
+
+  /// Month number (1-12) with the most listening time, or null.
+  final int? topMonth;
+
+  int get totalMinutes => totalSeconds ~/ Duration.secondsPerMinute;
+
+  bool get isEmpty => topSongs.isEmpty;
+}
+
+/// Builds the yearly Wrapped from the Time Machine months of [year]
+/// (month key such as `2026-03` to that month's stats).
+///
+/// Finished months only keep their top songs, so artists are ranked from
+/// those songs, which is what decides the top anyway.
+WrappedSummary buildWrappedSummary(
+  Map<String, dynamic> months,
+  int year, {
+  int limit = wrappedTopLimit,
+}) {
+  final artists = <String, WrappedArtistStat>{};
+  final topSongByMonth = <int, WrappedSongStat>{};
+  var totalSeconds = 0;
+  int? topMonth;
+  var topMonthSeconds = 0;
+  final yearMonths = <String, dynamic>{};
+
+  for (final entry in months.entries) {
+    final parts = entry.key.split('-');
+    final keyYear = parts.length == 2 ? int.tryParse(parts.first) : null;
+    final month = parts.length == 2 ? int.tryParse(parts.last) : null;
+    if (keyYear != year || month == null || month < 1 || month > 12) continue;
+
+    final stats = entry.value is Map
+        ? Map<String, dynamic>.from(entry.value as Map)
+        : null;
+    if (stats == null) continue;
+    yearMonths[entry.key] = stats;
+
+    final seconds = monthTotalSeconds(stats);
+    totalSeconds += seconds;
+    if (seconds > topMonthSeconds) {
+      topMonth = month;
+      topMonthSeconds = seconds;
+    }
+
+    final songs = sortedListeningSongs(
+      stats['songs'] is Map
+          ? Map<String, dynamic>.from(stats['songs'] as Map)
+          : null,
+    );
+    if (songs.isNotEmpty) topSongByMonth[month] = WrappedSongStat(songs.first);
+
+    for (final song in songs) {
+      final artist = song['artist']?.toString().trim() ?? '';
+      if (artist.isEmpty) continue;
+      artists.putIfAbsent(artist.toLowerCase(), () => WrappedArtistStat(artist))
+        ..plays += _readInt(song['playCount'])
+        ..seconds += _readInt(song['seconds']);
+    }
+  }
+
+  final rankedArtists = artists.values.toList()
+    ..sort((a, b) {
+      final byPlays = b.plays.compareTo(a.plays);
+      return byPlays != 0 ? byPlays : b.seconds.compareTo(a.seconds);
+    });
+
+  return WrappedSummary(
+    year: year,
+    totalSeconds: totalSeconds,
+    topSongs: annualListeningSongsFromMonths(
+      yearMonths,
+      limit: limit,
+    ).map(WrappedSongStat.new).toList(),
+    topArtists: rankedArtists.take(limit).toList(),
+    topSongByMonth: topSongByMonth,
+    topMonth: topMonth,
+  );
+}
+
+int _readInt(dynamic value) =>
+    value is int ? value : int.tryParse(value?.toString() ?? '') ?? 0;
