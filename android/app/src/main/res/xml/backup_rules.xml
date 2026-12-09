@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and older. userNoBackup holds this device's Local Sync identity
-     and pairing secrets: they must not follow a backup to another device. -->
+     and pairing secrets: they must not follow a backup to another device.
+     Downloads and the cache would push the backup past Android's 25 MB quota,
+     and then nothing is backed up at all. -->
 <full-backup-content>
-    <exclude domain="root" path="app_flutter/usernobackup.hive" />
-    <exclude domain="root" path="app_flutter/usernobackup.lock" />
+    <exclude domain="root" path="app_flutter/Musify/usernobackup.hive" />
+    <exclude domain="root" path="app_flutter/Musify/usernobackup.lock" />
+    <exclude domain="root" path="app_flutter/Musify/cache.hive" />
+    <exclude domain="root" path="app_flutter/Musify/cache.lock" />
+    <exclude domain="root" path="app_flutter/Musify/tracks/" />
+    <exclude domain="root" path="app_flutter/Musify/artworks/" />
 </full-backup-content>

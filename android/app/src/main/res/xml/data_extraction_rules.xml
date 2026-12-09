@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer: same rules for the cloud backup and a device-to-device
-     transfer. -->
+<!-- Android 12 and newer. The cloud backup leaves out downloads and the cache,
+     which would push it past its 25 MB quota and then nothing is backed up.
+     A device-to-device transfer has no quota, so downloads move along. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" path="app_flutter/usernobackup.hive" />
-        <exclude domain="root" path="app_flutter/usernobackup.lock" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.hive" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.lock" />
+        <exclude domain="root" path="app_flutter/Musify/cache.hive" />
+        <exclude domain="root" path="app_flutter/Musify/cache.lock" />
+        <exclude domain="root" path="app_flutter/Musify/tracks/" />
+        <exclude domain="root" path="app_flutter/Musify/artworks/" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="app_flutter/usernobackup.hive" />
-        <exclude domain="root" path="app_flutter/usernobackup.lock" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.hive" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.lock" />
     </device-transfer>
 </data-extraction-rules>
