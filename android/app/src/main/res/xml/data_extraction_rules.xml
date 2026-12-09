@@ -3,11 +3,11 @@
      transfer. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" path="app_flutter/usernobackup.hive" />
-        <exclude domain="root" path="app_flutter/usernobackup.lock" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.hive" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.lock" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="app_flutter/usernobackup.hive" />
-        <exclude domain="root" path="app_flutter/usernobackup.lock" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.hive" />
+        <exclude domain="root" path="app_flutter/Musify/usernobackup.lock" />
     </device-transfer>
 </data-extraction-rules>

@@ -20,7 +20,8 @@ void main() {
         final xml = await File('android/app/src/main/res/xml/${entry.key}')
             .readAsString();
         for (final name in [filename, lockName]) {
-          final rule = 'path="app_flutter/$name"';
+          // Hive.init points at <documents>/Musify.
+          final rule = 'path="app_flutter/Musify/$name"';
           expect(rule.allMatches(xml).length, entry.value, reason: entry.key);
         }
       }
