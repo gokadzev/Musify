@@ -97,10 +97,22 @@ class _WrappedPageState extends State<WrappedPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: _summary.isEmpty
-            ? _buildMessage(context, context.l10n!.wrappedNoPlays)
-            : _buildStories(context, _summary),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black,
+              Colors.black.withAlpha(240),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: _summary.isEmpty
+              ? _buildMessage(context, context.l10n!.wrappedNoPlays)
+              : _buildStories(context, _summary),
+        ),
       ),
     );
   }
@@ -141,6 +153,12 @@ class _WrappedPageState extends State<WrappedPage> {
       [colorScheme.secondaryContainer, colorScheme.tertiaryContainer],
       [colorScheme.primary, colorScheme.secondary],
     ];
+    
+    final size = MediaQuery.sizeOf(context);
+    final isMobile = size.width < 600;
+    final cardPadding = isMobile 
+        ? const EdgeInsets.fromLTRB(12, 12, 12, 0)
+        : const EdgeInsets.fromLTRB(24, 16, 24, 0);
 
     return Column(
       children: [
@@ -150,12 +168,13 @@ class _WrappedPageState extends State<WrappedPage> {
             children: [
               for (var i = 0; i < cards.length; i++)
                 Expanded(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
                     height: 3,
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
                       color: i <= _index ? Colors.white : Colors.white30,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(1.5),
                     ),
                   ),
                 ),
@@ -178,12 +197,13 @@ class _WrappedPageState extends State<WrappedPage> {
               itemCount: cards.length,
               onPageChanged: (index) => setState(() => _index = index),
               itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                padding: cardPadding,
                 child: RepaintBoundary(
                   key: _cardKeys[index],
                   child: _StoryCard(
                     year: summary.year,
                     colors: gradients[index],
+                    borderRadius: isMobile ? 20.0 : 32.0,
                     child: cards[index],
                   ),
                 ),
@@ -227,11 +247,13 @@ class _StoryCard extends StatelessWidget {
     required this.year,
     required this.colors,
     required this.child,
+    this.borderRadius = 28,
   });
 
   final int year;
   final List<Color> colors;
   final Widget child;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -242,12 +264,19 @@ class _StoryCard extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(borderRadius),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: colors,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.first.withAlpha(60),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(color: foreground),
@@ -394,6 +423,7 @@ class _TopSongsCard extends StatelessWidget {
     final songs = summary.topSongs;
     if (songs.isEmpty) return const SizedBox.shrink();
     final top = songs.first;
+    final otherSongs = songs.skip(1).take(4).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,28 +431,43 @@ class _TopSongsCard extends StatelessWidget {
       children: [
         Text(context.l10n!.wrappedTopSongs, style: _labelStyle),
         const SizedBox(height: 16),
-        _Artwork(song: top.song, size: 150),
+        _Artwork(song: top.song, size: 140),
         const SizedBox(height: 12),
-        Text(
-          top.song['title'] ?? '',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
-        ),
-        Text(
-          '${top.song['artist']} · ${context.l10n!.wrappedPlays(top.plays)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 20),
-        for (var i = 1; i < songs.length; i++)
-          _RankRow(
-            rank: i + 1,
-            title: songs[i].song['title'] ?? '',
-            subtitle: songs[i].song['artist'] ?? '',
-            song: songs[i].song,
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  top.song['title'] ?? '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${top.song['artist']} · ${context.l10n!.wrappedPlays(top.plays)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                if (otherSongs.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < otherSongs.length; i++)
+                    _RankRow(
+                      rank: i + 2,
+                      title: otherSongs[i].song['title'] ?? '',
+                      subtitle: otherSongs[i].song['artist'] ?? '',
+                      song: otherSongs[i].song,
+                    ),
+                ],
+              ],
+            ),
           ),
+        ),
       ],
     );
   }
