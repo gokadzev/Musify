@@ -31,6 +31,7 @@ import 'package:musify/constants/clients.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
@@ -383,7 +384,7 @@ Future<void> updateSongLikeStatus(
   Map? songData,
 }) async {
   final normalizedSongId = songId?.toString().trim() ?? '';
-  if (normalizedSongId.isEmpty || isNonYouTubeSongId(normalizedSongId)) return;
+  if (normalizedSongId.isEmpty || isLocalSongId(normalizedSongId)) return;
 
   final updateToken = ++_songLikeUpdateToken;
   _latestSongLikeUpdateTokens[normalizedSongId] = updateToken;
@@ -766,7 +767,7 @@ Future<void> invalidateSongStreamCache(String songId) async {
 /// Fetches the best available audio stream for a song.
 Future<AudioOnlyStreamInfo?> fetchBestAudioStream(String? songId) async {
   try {
-    if (songId == null || songId.isEmpty || isNonYouTubeSongId(songId)) {
+    if (songId == null || songId.isEmpty || isLocalSongId(songId)) {
       return null;
     }
 
@@ -855,7 +856,7 @@ Future<Map<String, dynamic>> getSongDetails(
   int songIndex,
   String songId,
 ) async {
-  if (isNonYouTubeSongId(songId)) return {};
+  if (isLocalSongId(songId)) return {};
   try {
     final song = await ytClient.videos.get(songId);
     return returnSongLayout(songIndex, song);
@@ -924,7 +925,7 @@ Future<bool> makeSongOffline(dynamic song) async {
   try {
     final String? ytid = song['ytid'];
 
-    if (ytid == null || ytid.isEmpty || isNonYouTubeSongId(ytid)) {
+    if (ytid == null || ytid.isEmpty || isLocalSongId(ytid)) {
       logger.log('makeSongOffline: song["ytid"] is null or empty');
       return false;
     }
@@ -1116,7 +1117,7 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
 /// is never fetched again.
 Future<void> cacheSponsorBlockSegments(String ytid) async {
   try {
-    if (isNonYouTubeSongId(ytid)) return;
+    if (isLocalSongId(ytid)) return;
     if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so

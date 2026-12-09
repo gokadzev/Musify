@@ -1509,7 +1509,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   Future<void> _preloadSingleSongControlled(Map nextSong) async {
     final ytid = nextSong['ytid'];
-    if (ytid == null || isNonYouTubeSongId(ytid)) return;
+    if (ytid == null || isLocalSongId(ytid)) return;
 
     _preloadingYtIds.add(ytid);
     _activePreloadCount++;
@@ -2402,7 +2402,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             ? AudioSource.uri(Uri.parse(songUrl), tag: tag)
             : AudioSource.file(songUrl, tag: tag);
 
-        if (sponsorBlockSupport.value && !isNonYouTubeSongId(song['ytid'])) {
+        if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
           return _applyOfflineSponsorBlock(fileSource, song['ytid']) ??
               fileSource;
         }

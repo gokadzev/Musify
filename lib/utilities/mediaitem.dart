@@ -25,7 +25,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/utilities/media_duration.dart';
-import 'package:musify/utilities/song_source.dart';
 
 Map mediaItemToMap(MediaItem mediaItem) {
   final extras = mediaItem.extras;
@@ -47,7 +46,7 @@ Map mediaItemToMap(MediaItem mediaItem) {
 MediaItem mapToMediaItem(Map song) {
   final ytid = song['ytid']?.toString();
   final local = isLocalSongId(ytid);
-  final offlineSong = ytid != null && !isNonYouTubeSongId(ytid)
+  final offlineSong = ytid != null && !local
       ? getOfflineSongByYtid(ytid)
       : <String, dynamic>{};
 

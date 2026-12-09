@@ -23,7 +23,6 @@ import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/subsonic_service.dart';
 
 /// True for tracks that do not come from YouTube (device files, the user's
-/// own server). They skip YouTube-only features: stream lookup, downloads,
-/// likes, recents, stats, lyrics, SponsorBlock and recommendations.
+/// own server), which skip YouTube-only features.
 bool isNonYouTubeSongId(Object? id) =>
     isLocalSongId(id) || isSubsonicSongId(id);

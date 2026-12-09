@@ -56,7 +56,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
   late final ValueNotifier<bool> _songOfflineStatus;
   String? get audioId => widget.metadata.extras?['ytid']?.toString();
   bool get isRadioStation => widget.metadata.extras?['isLive'] == true;
-  bool get isNonYouTube => isNonYouTubeSongId(audioId);
+  bool get isLocalFile => isNonYouTubeSongId(audioId);
 
   @override
   void initState() {
@@ -153,7 +153,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
         final queue = snapshot.data ?? [];
 
         final actions = <Widget>[
-          if (!isRadioStation && !isNonYouTube)
+          if (!isRadioStation && !isLocalFile)
             _buildActionButton(
               context: context,
               icon: FluentIcons.cloud_arrow_down_24_regular,
@@ -171,7 +171,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
               tooltip: l10n.makeOffline,
             ),
           _buildSleepTimerButton(context, colorScheme, responsiveIconSize),
-          if (!offlineMode.value && !isRadioStation && !isNonYouTube)
+          if (!offlineMode.value && !isRadioStation && !isLocalFile)
             _buildSimpleActionButton(
               context: context,
               icon: FluentIcons.album_add_24_regular,
@@ -195,7 +195,7 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
               ),
               tooltip: l10n.queue,
             ),
-          if (!offlineMode.value && !isNonYouTube) ...[
+          if (!offlineMode.value && !isLocalFile) ...[
             if (!isRadioStation)
               _buildSimpleActionButton(
                 context: context,
