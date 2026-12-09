@@ -31,6 +31,7 @@ import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/proxy_manager.dart';
+import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
@@ -111,10 +112,16 @@ void reloadPlaylistLibraryStateFromStorage() {
 
 void _updateOnlineCache(Map? p) {
   final playlistId = _playlistId(p?['ytid']);
-  if (p != null &&
-      playlistId != null &&
-      !onlinePlaylists.value.any((x) => _playlistId(x['ytid']) == playlistId)) {
-    onlinePlaylists.value = [...onlinePlaylists.value, p];
+  if (p == null || playlistId == null) return;
+
+  final current = onlinePlaylists.value;
+  final index = current.indexWhere((x) => _playlistId(x['ytid']) == playlistId);
+  if (index == -1) {
+    onlinePlaylists.value = [...current, p];
+  } else {
+    final updated = [...current];
+    updated[index] = p;
+    onlinePlaylists.value = updated;
   }
 }
 
@@ -161,13 +168,15 @@ Future<List<dynamic>> getUserPlaylists() async {
   final futures = userPlaylists.value.map((playlistID) async {
     try {
       final plist = await ytClient.playlists.get(playlistID);
-      return {
+      final playlist = {
         'ytid': plist.id.toString(),
         'title': plist.title,
         'image': plist.thumbnails.mediumResUrl,
         'source': 'user-youtube',
         'list': [],
       };
+      _updateOnlineCache(playlist);
+      return playlist;
     } catch (e, stackTrace) {
       logger.log(
         'Error occurred while fetching the playlist:',
@@ -176,7 +185,7 @@ Future<List<dynamic>> getUserPlaylists() async {
       );
       return {
         'ytid': playlistID,
-        'title': 'Failed playlist',
+        'title': NavigationManager().context.l10n!.failedToLoadPlaylist,
         'image': null,
         'source': 'user-youtube',
         'list': [],
@@ -184,11 +193,7 @@ Future<List<dynamic>> getUserPlaylists() async {
     }
   });
 
-  final results = await Future.wait(futures);
-  for (final result in results) {
-    _updateOnlineCache(result);
-  }
-  return results.toList();
+  return (await Future.wait(futures)).toList();
 }
 
 Future<String> addUserPlaylist(String input, BuildContext context) async {
