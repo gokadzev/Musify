@@ -16,7 +16,7 @@ dependencies:
   audio_metadata_reader: ^1.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
-  cached_network_image: ^4.0.7
+  cached_network_image: ^4.1.1
   crypto: ^3.0.8
   cryptography: ^2.9.0
   dbus: ^0.8.1
@@ -29,7 +29,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_multicast_lock: ^1.2.1
-  go_router: ^18.1.4
+  go_router: ^18.2.0
   hive_ce: ^2.24.0
   hive_ce_flutter: ^2.6.0
   html: ^0.15.7
@@ -40,7 +40,7 @@ dependencies:
     path: ./packages/just_audio_media_kit
   local_audio_android:
     path: ./packages/local_audio_android
-  material_ui: ^1.11.1
+  material_ui: ^1.13.0
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_audio: ^1.0.9
   path: ^1.9.1
