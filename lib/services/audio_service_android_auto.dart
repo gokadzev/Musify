@@ -195,13 +195,12 @@ class AndroidAutoBrowser {
 
   /// The app's translations, from the navigator's context. Android Auto can
   /// browse while the app's UI is not running, with no context to read: the
-  /// language picked in the app is used directly then, or English if the
-  /// settings cannot be read.
+  /// language picked in the app is used directly then, or English when
+  /// neither can be read.
   AppLocalizations get _l10n {
-    final l10n = NavigationManager.parentNavigatorKey.currentContext?.l10n;
-    if (l10n != null) return l10n;
     try {
-      return lookupAppLocalizations(languageSetting);
+      return NavigationManager.parentNavigatorKey.currentContext?.l10n ??
+          lookupAppLocalizations(languageSetting);
     } catch (_) {
       return lookupAppLocalizations(const Locale('en'));
     }
