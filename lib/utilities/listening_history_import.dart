@@ -23,6 +23,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:musify/utilities/data_export_archive.dart';
+import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:xml/xml_events.dart';
 
 /// Services whose listening history can be imported, by source id.
@@ -794,4 +795,63 @@ DateTime? _sheetDate(String value) {
     date.minute,
     date.second,
   );
+}
+
+/// The plays of [year] as Time Machine months (`2026-03` to
+/// `{totalSeconds, songs}`), each month keeping its [songLimit] most played
+/// songs like Time Machine does. Songs without a YouTube id are keyed by
+/// their [ImportedPlay.songKey].
+Map<String, dynamic> importedListeningMonths(
+  Iterable<ImportedPlay> plays,
+  int year, {
+  int songLimit = wrappedMonthlyHistorySongsLimit,
+}) {
+  final months = <String, Map<String, dynamic>>{};
+  for (final play in plays) {
+    if (play.playedAt.year != year) continue;
+    final month = months.putIfAbsent(
+      listeningStatsMonthKey(play.playedAt),
+      () => {'totalSeconds': 0, 'songs': <String, dynamic>{}},
+    );
+    month['totalSeconds'] = (month['totalSeconds'] as int) + play.seconds;
+
+    final songs = month['songs'] as Map<String, dynamic>;
+    final song = songs.putIfAbsent(
+      play.songKey,
+      () => <String, dynamic>{
+        if (play.youtubeId case final id?) ...{
+          'ytid': id,
+          'image': 'https://i.ytimg.com/vi/$id/hqdefault.jpg',
+        },
+        'title': play.title,
+        'artist': play.artist,
+        'seconds': 0,
+        'playCount': 0,
+        'lastPlayed': play.playedAt.toIso8601String(),
+      },
+    ) as Map<String, dynamic>;
+    song['seconds'] = (song['seconds'] as int) + play.seconds;
+    song['playCount'] = (song['playCount'] as int) + 1;
+    song['listeningCount'] = song['playCount'];
+    if (play.playedAt.isAfter(DateTime.parse(song['lastPlayed'] as String))) {
+      song['lastPlayed'] = play.playedAt.toIso8601String();
+    }
+  }
+
+  for (final month in months.values) {
+    final songs = month['songs'] as Map<String, dynamic>;
+    final kept = songs.entries.toList()
+      ..sort((a, b) {
+        final aSong = a.value as Map<String, dynamic>;
+        final bSong = b.value as Map<String, dynamic>;
+        final byPlays = (bSong['playCount'] as int).compareTo(
+          aSong['playCount'] as int,
+        );
+        return byPlays != 0
+            ? byPlays
+            : (bSong['seconds'] as int).compareTo(aSong['seconds'] as int);
+      });
+    month['songs'] = Map<String, dynamic>.fromEntries(kept.take(songLimit));
+  }
+  return months;
 }

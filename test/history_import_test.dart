@@ -3,8 +3,11 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/utilities/data_export_archive.dart';
 import 'package:musify/utilities/listening_history_import.dart';
+import 'package:musify/utilities/wrapped_utils.dart';
 
 const _fixtures = 'test/fixtures/history_import';
 
@@ -312,6 +315,126 @@ void main() {
       // Both YouTube Music plays are in the JSON and in the HTML.
       expect(result.duplicates, 2);
       expect(result.plays, hasLength(2));
+    });
+  });
+
+  group('Wrapped', () {
+    ImportedPlay play(
+      String title,
+      DateTime at, {
+      String source = 'spotify',
+      String artist = 'Artist One',
+      String? youtubeId,
+      int seconds = 200,
+    }) => ImportedPlay(
+      source: source,
+      playedAt: at,
+      seconds: seconds,
+      title: title,
+      artist: artist,
+      youtubeId: youtubeId,
+    );
+
+    test('turns plays of the year into Time Machine months', () {
+      final months = importedListeningMonths(
+        [
+          play('First Song', DateTime(2026, 1, 3)),
+          play('First Song', DateTime(2026, 1, 9), seconds: 100),
+          play('Second Song', DateTime(2026, 1, 9)),
+          play('Video', DateTime(2026, 2, 3), youtubeId: 'AAAAAAAAAAA'),
+          play('Old Song', DateTime(2025, 12, 31)),
+        ],
+        2026,
+        songLimit: 1,
+      );
+
+      expect(months.keys, unorderedEquals(['2026-01', '2026-02']));
+      final january = months['2026-01'] as Map<String, dynamic>;
+      expect(january['totalSeconds'], 500);
+      // Only the most played song is kept with a limit of 1.
+      final songs = january['songs'] as Map<String, dynamic>;
+      expect(songs.keys, ['n:artist one|first song']);
+      expect(songs.values.single['playCount'], 2);
+      expect(songs.values.single['seconds'], 300);
+      final february = months['2026-02'] as Map<String, dynamic>;
+      expect((february['songs'] as Map).keys, ['AAAAAAAAAAA']);
+      expect((february['songs'] as Map).values.single['ytid'], 'AAAAAAAAAAA');
+    });
+
+    test('counts a song played in Musify and imported as one song', () {
+      final musify = {
+        '2026-01': {
+          'totalSeconds': 600,
+          'songs': {
+            'yt1': {
+              'ytid': 'yt1',
+              'title': 'First Song',
+              'artist': 'Artist One - Topic',
+              'image': 'https://example.com/yt1.jpg',
+              'playCount': 2,
+              'seconds': 400,
+            },
+          },
+        },
+      };
+      final spotify = importedListeningMonths([
+        play('First Song (Remastered)', DateTime(2026, 1, 3)),
+        play('First Song', DateTime(2026, 3, 3)),
+        play('Other', DateTime(2026, 3, 4), artist: 'Artist Two'),
+      ], 2026);
+
+      final combined = combineListeningMonths(musify, [spotify]);
+      final summary = buildWrappedSummary(combined, 2026);
+
+      expect(summary.totalSeconds, 600 + 600);
+      expect(summary.topSongs.first.song['ytid'], 'yt1');
+      expect(summary.topSongs.first.song['image'], isNotNull);
+      expect(summary.topSongs.first.plays, 4);
+      expect(summary.topSongs, hasLength(2));
+      // The Time Machine months are not changed.
+      expect(musify['2026-01']!['totalSeconds'], 600);
+    });
+  });
+
+  group('ListeningStatsService imports', () {
+    late Directory dir;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('musify_history_import');
+      Hive.init(dir.path);
+      await Hive.openBox('settings');
+      await Hive.openBox('user');
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+
+    test('keeps each source apart, replaces and removes it', () async {
+      final service = ListeningStatsService(now: () => DateTime(2026, 12, 9));
+      Map<String, dynamic> months(int seconds) => {
+        '2025-12': {'totalSeconds': 1, 'songs': {}},
+        '2026-03': {'totalSeconds': seconds, 'songs': {}},
+      };
+
+      await service.saveImportedMonths('spotify', months(100));
+      await service.saveImportedMonths('deezer', months(50));
+      await service.saveImportedMonths('spotify', months(300));
+
+      final imported = service.importedYearMonths;
+      expect(imported.keys, unorderedEquals(['spotify', 'deezer']));
+      // Only the Wrapped year is read.
+      expect(imported['spotify']!.keys, ['2026-03']);
+      expect(imported['spotify']!['2026-03']['totalSeconds'], 300);
+      expect(service.importedSources['spotify'], DateTime(2026, 12, 9));
+      expect(service.isAnnualRecapAvailable, isTrue);
+
+      await service.removeImportedSource('spotify');
+      expect(service.importedYearMonths.keys, ['deezer']);
+
+      await service.clearStats();
+      expect(service.importedYearMonths, isEmpty);
     });
   });
 }
