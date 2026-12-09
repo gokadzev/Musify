@@ -19,27 +19,22 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/screens/user_songs_page.dart';
+import 'package:musify/screens/wrapped_page.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
-import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
+import 'package:musify/utilities/recap_share.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/song_bar.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 class TimeMachinePage extends StatefulWidget {
   const TimeMachinePage({super.key});
@@ -202,7 +197,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
 
     return _PeriodSection(
       title: monthTitle,
-      onShare: () => _shareRecap(
+      onShare: () => shareRecapImage(
         context,
         key: shareKey,
         fileName: 'musify-$monthKey-recap.png',
@@ -236,7 +231,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
 
     return _PeriodSection(
       title: '${context.l10n!.annualRecap} $year',
-      onShare: () => _shareRecap(
+      onShare: () => shareRecapImage(
         context,
         key: _yearShareKey,
         fileName: 'musify-$year-recap.png',
@@ -264,53 +259,10 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
                 songs,
               ),
             ),
+          const WrappedButton(),
         ],
       ),
     );
-  }
-
-  Future<void> _shareRecap(
-    BuildContext context, {
-    required GlobalKey key,
-    required String fileName,
-  }) async {
-    try {
-      final boundary =
-          key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-
-      await WidgetsBinding.instance.endOfFrame;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      final bytes = byteData?.buffer.asUint8List();
-      if (bytes == null) return;
-
-      final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/$fileName');
-      await file.writeAsBytes(bytes);
-
-      final result = await SharePlus.instance.share(
-        ShareParams(
-          title: context.l10n!.shareTimeMachineText,
-          subject: context.l10n!.shareTimeMachineText,
-          text: context.l10n!.shareTimeMachineText,
-          files: [XFile(file.path, mimeType: 'image/png')],
-          fileNameOverrides: [fileName],
-        ),
-      );
-
-      if (result.status == ShareResultStatus.unavailable && context.mounted) {
-        showToast(context, context.l10n!.error);
-      }
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error sharing Time Machine recap',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      if (context.mounted) showToast(context, context.l10n!.error);
-    }
   }
 
   void _showMoreSongs(
