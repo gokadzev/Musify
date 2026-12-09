@@ -37,6 +37,7 @@ import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/legacy_storage_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_sync_service.dart';
@@ -304,11 +305,15 @@ void main() async {
 
 Future<void> initialisation() async {
   try {
-    applicationDirPath =
-        '${(await getApplicationDocumentsDirectory()).path}/Musify';
+    final documentsDir = (await getApplicationDocumentsDirectory()).path;
+    applicationDirPath = '$documentsDir/Musify';
     await FilePaths.ensureDirectoriesExist();
 
     Hive.init(applicationDirPath);
+    await recoverLegacyStorage(
+      oldDir: documentsDir,
+      newDir: applicationDirPath,
+    );
 
     await Future.wait([
       Hive.openBox('settings'),
