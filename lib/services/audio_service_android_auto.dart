@@ -1,10 +1,10 @@
-import 'dart:ui' show Locale;
-
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:musify/extensions/l10n.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/mediaitem.dart';
@@ -191,15 +191,12 @@ class AndroidAutoBrowser {
     ),
   ];
 
-  /// The car shows these labels, so they follow the language picked in the
-  /// app, with English for a locale the app has no translation for.
-  AppLocalizations get _l10n {
-    try {
-      return lookupAppLocalizations(languageSetting);
-    } catch (_) {
-      return lookupAppLocalizations(const Locale('en'));
-    }
-  }
+  /// The app's translations, from the navigator's context. Android Auto can
+  /// browse while the app's UI is not running, with no context to read: the
+  /// language picked in the app is used directly then.
+  AppLocalizations get _l10n =>
+      NavigationManager.parentNavigatorKey.currentContext?.l10n ??
+      lookupAppLocalizations(languageSetting);
 
   String? _emptyCategoryMessage(String parentMediaId) {
     final l10n = _l10n;
