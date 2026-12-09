@@ -50,6 +50,35 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
+  late Future<List<dynamic>> _addedPlaylistsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _addedPlaylistsFuture = getUserPlaylistsNotInFolders();
+    userPlaylists.addListener(_refreshAddedPlaylists);
+    userPlaylistFolders.addListener(_refreshAddedPlaylists);
+    offlineMode.addListener(_onOfflineModeChanged);
+  }
+
+  @override
+  void dispose() {
+    userPlaylists.removeListener(_refreshAddedPlaylists);
+    userPlaylistFolders.removeListener(_refreshAddedPlaylists);
+    offlineMode.removeListener(_onOfflineModeChanged);
+    super.dispose();
+  }
+
+  void _onOfflineModeChanged() {
+    if (!offlineMode.value) _refreshAddedPlaylists();
+  }
+
+  void _refreshAddedPlaylists() {
+    setState(() {
+      _addedPlaylistsFuture = getUserPlaylistsNotInFolders();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -345,7 +374,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
               AsyncLoader<List<dynamic>>(
-                future: getUserPlaylistsNotInFolders(),
+                future: _addedPlaylistsFuture,
                 emptyWidget: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Text(

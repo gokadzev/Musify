@@ -118,7 +118,9 @@ void _updateOnlineCache(Map? p) {
   final index = current.indexWhere((x) => _playlistId(x['ytid']) == playlistId);
   if (index == -1) {
     onlinePlaylists.value = [...current, p];
-  } else {
+  } else if (current[index]['title'] != p['title'] ||
+      current[index]['image'] != p['image']) {
+    // Only notify when the content changed, so listeners don't refetch in a loop.
     final updated = [...current];
     updated[index] = p;
     onlinePlaylists.value = updated;
