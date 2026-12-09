@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/screens/wrapped_page.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -239,31 +240,57 @@ class _HomePageState extends State<HomePage> {
           Localizations.localeOf(context),
           currentMonthKey,
         );
+        final colorScheme = Theme.of(context).colorScheme;
 
-        return Column(
-          children: [
-            SectionHeader(
-              title: context.l10n!.timeMachine,
-              icon: FluentIcons.data_trending_24_filled,
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              colors: [
+                colorScheme.primaryContainer.withAlpha(80),
+                colorScheme.secondaryContainer.withAlpha(60),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            ListeningRecapCard(
-              periodLabel: periodLabel,
-              minutes: displayMinutes,
-              songs: previewSongs,
-              onSongTap: (index) => _playRecapSongs(previewSongs, index),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonalIcon(
-                  onPressed: () => context.push('/home/timeMachine'),
-                  icon: const Icon(FluentIcons.arrow_right_24_regular),
-                  label: Text(context.l10n!.listeningStats),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionHeader(
+                  title: context.l10n!.timeMachine,
+                  icon: FluentIcons.data_trending_24_filled,
                 ),
-              ),
+                ListeningRecapCard(
+                  periodLabel: periodLabel,
+                  minutes: displayMinutes,
+                  songs: previewSongs,
+                  onSongTap: (index) => _playRecapSongs(previewSongs, index),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => context.push('/home/timeMachine'),
+                          icon: const Icon(FluentIcons.arrow_right_24_regular),
+                          label: Text(
+                            context.l10n!.listeningStats,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const WrappedButton(),
+              ],
             ),
-          ],
+          ),
         );
       },
     );

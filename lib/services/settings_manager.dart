@@ -24,6 +24,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/utilities/language_utils.dart';
 
 // Preferences
@@ -131,6 +132,13 @@ final localSyncLastSyncedAt = ValueNotifier<DateTime?>(
   _readDateTimeSetting('localSyncLastSyncedAt'),
 );
 
+bool _readShowLocalFiles(Box settings) =>
+    settings.get('showLocalFiles', defaultValue: localFiles.value.isNotEmpty);
+
+final showLocalFiles = ValueNotifier<bool>(
+  _readShowLocalFiles(Hive.box('settings')),
+);
+
 final ytmHistoryEnabled = ValueNotifier<bool>(
   Hive.box('settings').get('ytmHistoryEnabled', defaultValue: false),
 );
@@ -178,6 +186,7 @@ void reloadSettingsFromStorage() {
     defaultValue: false,
   );
   useProxy.value = settings.get('useProxy', defaultValue: false);
+  showLocalFiles.value = _readShowLocalFiles(settings);
   audioQualitySetting.value = settings.get(
     'audioQuality',
     defaultValue: 'high',
