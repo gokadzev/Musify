@@ -9,7 +9,7 @@ version: 10.7.2+189 # run update.sh after changing the version
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
-  flutter: ^3.50.1
+  flutter: ^3.50.2
 
 dependencies:
   app_links: ^7.2.2
