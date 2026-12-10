@@ -469,6 +469,12 @@ class _PlaybackControlsRow extends StatelessWidget {
                     backgroundColor: colorScheme.primary,
                     iconSize: controlIconSize,
                     padding: playPadding,
+                    shape: const StarBorder(
+                      points: 8,
+                      pointRounding: 0.8,
+                      valleyRounding: 0.2,
+                      innerRadiusRatio: 0.6,
+                    ),
                   ),
                   SizedBox(width: buttonSpacing),
                   _PlaybackControlButton(
