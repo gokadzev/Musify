@@ -103,13 +103,12 @@ class DesktopShortcuts extends StatelessWidget {
       case DesktopShortcut.player:
         final navigator = NavigationManager.parentNavigatorKey.currentState;
         if (navigator == null) return;
-        var playerIsOnTop = false;
-        navigator.popUntil((route) {
-          playerIsOnTop = route.settings.name == nowPlayingRouteName;
-          return true;
-        });
-        if (playerIsOnTop) {
-          navigator.pop();
+        final playerRoute = nowPlayingRoute;
+        if (playerRoute != null && playerRoute.isActive) {
+          // Close whatever sits above the player, then the player itself.
+          navigator
+            ..popUntil((route) => identical(route, playerRoute))
+            ..pop();
         } else if (audioHandler.mediaItem.value != null) {
           navigator.push(buildNowPlayingRoute());
         }

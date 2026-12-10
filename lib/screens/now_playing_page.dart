@@ -38,9 +38,12 @@ class NowPlayingPage extends StatefulWidget {
 
 const String nowPlayingRouteName = 'nowPlaying';
 
+/// The player route currently on the stack, if any.
+Route<void>? nowPlayingRoute;
+
 // Share the player route between taps and keyboard shortcuts.
 Route<void> buildNowPlayingRoute() {
-  return PageRouteBuilder<void>(
+  final route = PageRouteBuilder<void>(
     settings: const RouteSettings(name: nowPlayingRouteName),
     pageBuilder: (context, animation, _) => const NowPlayingPage(),
     reverseTransitionDuration: const Duration(milliseconds: 250),
@@ -52,6 +55,11 @@ Route<void> buildNowPlayingRoute() {
       return SlideTransition(position: animation.drive(tween), child: child);
     },
   );
+  nowPlayingRoute = route;
+  route.popped.then((_) {
+    if (identical(nowPlayingRoute, route)) nowPlayingRoute = null;
+  });
+  return route;
 }
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
