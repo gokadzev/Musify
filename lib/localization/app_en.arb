@@ -349,6 +349,14 @@
       }
     }
   },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -478,6 +486,9 @@
   "wrappedNoPlays": "Your Wrapped will show up here once you have listened to some music this year",
   "wrappedOpen": "Your {year} Wrapped",
   "wrappedPlays": "{count, plural, =1{1 play} other{{count} plays}}",
+  "wrappedRepeatSong": "Your repeat anthem",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Your top song was number one once} other{Your top song was number one in {count} months}}",
+  "wrappedRepeatSongNoMonths": "A year-long favorite, even without taking the monthly top spot.",
   "wrappedSongOfTheMonth": "Song of the month",
   "wrappedTopArtist": "Your top artist",
   "wrappedTopArtists": "Top artists",

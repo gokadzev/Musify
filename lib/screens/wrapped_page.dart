@@ -71,7 +71,7 @@ class _WrappedPageState extends State<WrappedPage> {
     listeningStatsService.year,
   );
   final _pageController = PageController();
-  final List<GlobalKey> _cardKeys = List.generate(6, (_) => GlobalKey());
+  final List<GlobalKey> _cardKeys = List.generate(7, (_) => GlobalKey());
   int _index = 0;
 
   @override
@@ -141,6 +141,7 @@ class _WrappedPageState extends State<WrappedPage> {
       _MinutesCard(summary: summary),
       _TopArtistCard(summary: summary),
       _TopSongsCard(summary: summary),
+      _RepeatSongCard(summary: summary),
       _MonthsCard(summary: summary),
       _SummaryCard(summary: summary),
     ];
@@ -150,13 +151,14 @@ class _WrappedPageState extends State<WrappedPage> {
       [colorScheme.tertiaryContainer, colorScheme.primaryContainer],
       [colorScheme.secondary, colorScheme.primary],
       [colorScheme.primaryContainer, colorScheme.secondaryContainer],
+      [colorScheme.tertiary, colorScheme.primaryContainer],
       [colorScheme.secondaryContainer, colorScheme.tertiaryContainer],
       [colorScheme.primary, colorScheme.secondary],
     ];
-    
+
     final size = MediaQuery.sizeOf(context);
     final isMobile = size.width < 600;
-    final cardPadding = isMobile 
+    final cardPadding = isMobile
         ? const EdgeInsets.fromLTRB(12, 12, 12, 0)
         : const EdgeInsets.fromLTRB(24, 16, 24, 0);
 
@@ -467,6 +469,61 @@ class _TopSongsCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RepeatSongCard extends StatelessWidget {
+  const _RepeatSongCard({required this.summary});
+
+  final WrappedSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = summary.topSongs.first;
+    final monthCount = summary.topSongMonthCount;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(context.l10n!.wrappedRepeatSong, style: _labelStyle),
+        const SizedBox(height: 20),
+        Center(child: _Artwork(song: top.song, size: 160)),
+        const SizedBox(height: 20),
+        Text(
+          top.song['title']?.toString() ?? '',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: _headlineStyle,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${top.song['artist'] ?? ''} · '
+          '${context.l10n!.wrappedPlays(top.plays)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            const Icon(FluentIcons.trophy_24_filled),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                monthCount > 0
+                    ? context.l10n!.wrappedRepeatSongMonths(monthCount)
+                    : context.l10n!.wrappedRepeatSongNoMonths,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

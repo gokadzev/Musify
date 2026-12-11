@@ -65,6 +65,16 @@ class WrappedSummary {
   int get totalMinutes => totalSeconds ~/ Duration.secondsPerMinute;
 
   bool get isEmpty => topSongs.isEmpty;
+
+  int get topSongMonthCount {
+    if (topSongs.isEmpty) return 0;
+    final songId = topSongs.first.song['ytid']?.toString();
+    if (songId == null || songId.isEmpty) return 0;
+
+    return topSongByMonth.values
+        .where((song) => song.song['ytid']?.toString() == songId)
+        .length;
+  }
 }
 
 /// Builds the yearly Wrapped from the Time Machine months of [year]

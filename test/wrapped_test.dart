@@ -44,6 +44,7 @@ void main() {
     expect(summary.topArtists.map((a) => a.name), ['Alpha', 'Beta']);
     expect(summary.topSongByMonth[1]!.song['ytid'], 'b');
     expect(summary.topSongByMonth[2]!.song['ytid'], 'a');
+    expect(summary.topSongMonthCount, 1);
     expect(summary.isEmpty, isFalse);
   });
 
@@ -51,6 +52,18 @@ void main() {
     final summary = buildWrappedSummary({'2026-03': month(30, [])}, 2026);
     expect(summary.isEmpty, isTrue);
     expect(summary.topSongByMonth, isEmpty);
+    expect(summary.topSongMonthCount, 0);
+  });
+
+  test('counts months where the yearly top song was also number one', () {
+    final summary = buildWrappedSummary({
+      '2026-01': month(3000, [song('a', 'Alpha', plays: 4)]),
+      '2026-02': month(3000, [song('a', 'Alpha', plays: 3)]),
+      '2026-03': month(3000, [song('b', 'Beta', plays: 1)]),
+    }, 2026);
+
+    expect(summary.topSongs.first.song['ytid'], 'a');
+    expect(summary.topSongMonthCount, 2);
   });
 
   test('ignores malformed and different-year month entries', () {
