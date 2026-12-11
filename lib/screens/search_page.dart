@@ -40,6 +40,7 @@ import 'package:musify/widgets/artist_bar.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/custom_bar.dart';
 import 'package:musify/widgets/custom_search_bar.dart';
+import 'package:musify/widgets/desktop_shortcuts.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/playlist_bar.dart';
 import 'package:musify/widgets/radio_station_card.dart';
@@ -60,6 +61,11 @@ const _suggestionsDebounce = Duration(milliseconds: 300);
 const _maxHistoryItems = 30;
 const _maxItemsPerSection = 15;
 const _maxArtists = 3;
+
+final searchFocusRequestNotifier = ValueNotifier<int>(0);
+int _handledSearchFocusRequest = 0;
+
+void requestSearchFocus() => searchFocusRequestNotifier.value++;
 
 /// Immutable snapshot of everything the page can show for one query.
 class _SearchResults {
@@ -124,7 +130,27 @@ class _SearchPageState extends State<SearchPage> {
   int _suggestionRequestId = 0;
 
   @override
+  void initState() {
+    super.initState();
+    // Only the desktop shortcut requests focus; phones keep no listener.
+    if (!supportsDesktopShortcuts) return;
+    searchFocusRequestNotifier.addListener(_handleFocusRequest);
+    // Handle shortcuts issued before the search page was mounted.
+    if (searchFocusRequestNotifier.value != _handledSearchFocusRequest) {
+      _handleFocusRequest();
+    }
+  }
+
+  void _handleFocusRequest() {
+    _handledSearchFocusRequest = searchFocusRequestNotifier.value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputNode.requestFocus();
+    });
+  }
+
+  @override
   void dispose() {
+    searchFocusRequestNotifier.removeListener(_handleFocusRequest);
     _debounce?.cancel();
     _searchBar.dispose();
     _inputNode.dispose();

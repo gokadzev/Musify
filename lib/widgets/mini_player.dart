@@ -108,21 +108,7 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
   }
 
   void _openNowPlaying() {
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => const NowPlayingPage(),
-        reverseTransitionDuration: const Duration(milliseconds: 250),
-        transitionsBuilder: (_, animation, _, child) => SlideTransition(
-          position: animation.drive(
-            Tween(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).chain(CurveTween(curve: Curves.easeInOut)),
-          ),
-          child: child,
-        ),
-      ),
-    );
+    Navigator.of(context).push(buildNowPlayingRoute());
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
