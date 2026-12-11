@@ -30,6 +30,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
@@ -37,6 +38,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
+import 'package:musify/widgets/local_file_link_dialog.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
 import 'package:musify/widgets/overflow_menu_button.dart';
 import 'package:musify/widgets/popup_menu_item.dart';
@@ -53,6 +55,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   bool canRename = false,
   bool canRemove = false,
   bool showGoToArtist = false,
+  bool? localFileLinked,
 }) {
   final l10n = context.l10n!;
   final playNextText = l10n.playNext;
@@ -136,6 +139,15 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         value: 'remove_from_recents',
         icon: FluentIcons.delete_24_regular,
         label: removeFromRecentlyPlayedText,
+        colorScheme: colorScheme,
+      ),
+    if (localFileLinked != null)
+      buildPopupMenuItem<String>(
+        value: 'local_file',
+        icon: localFileLinked
+            ? FluentIcons.dismiss_circle_24_regular
+            : FluentIcons.folder_open_24_regular,
+        label: localFileLinked ? l10n.stopUsingLocalFile : l10n.useLocalFile,
         colorScheme: colorScheme,
       ),
     if (!offlineMode.value || songOfflineStatus.value)
@@ -236,6 +248,16 @@ Future<void> _handleSongMenuAction({
         await removeFromRecentlyPlayed(ytid);
       } catch (e) {
         logger.log('Error removing from recently played', error: e);
+      }
+      break;
+    case 'local_file':
+      if (linkedLocalFile(ytid) == null) {
+        await showLocalFileLinkDialog(context, song);
+      } else {
+        await setLinkedLocalFile(ytid, null);
+        if (context.mounted) {
+          showToast(context, context.l10n!.localFileUnlinked);
+        }
       }
       break;
     case 'offline':
@@ -656,6 +678,12 @@ class _SongBarState extends State<SongBar> {
       canRename: canRename,
       canRemove: widget.onRemove != null,
       showGoToArtist: !offlineMode.value && _songArtist.isNotEmpty,
+      localFileLinked:
+          showLocalFiles.value &&
+              localFiles.value.isNotEmpty &&
+              !isLocalSongId(_ytid)
+          ? linkedLocalFile(_ytid) != null
+          : null,
     );
   }
 }
