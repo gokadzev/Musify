@@ -1,7 +1,12 @@
+import 'dart:ui' show Locale;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:musify/extensions/l10n.dart';
+import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/mediaitem.dart';
@@ -188,22 +193,34 @@ class AndroidAutoBrowser {
     ),
   ];
 
+  /// The app's translations, from the navigator's context. Android Auto can
+  /// browse while the app's UI is not running, with no context to read: the
+  /// language picked in the app is used directly then, or English when
+  /// neither can be read.
+  AppLocalizations get _l10n {
+    try {
+      return NavigationManager.parentNavigatorKey.currentContext?.l10n ??
+          lookupAppLocalizations(languageSetting);
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
   String? _emptyCategoryMessage(String parentMediaId) {
+    final l10n = _l10n;
     switch (parentMediaId) {
       case _rootQueue:
-        return 'Nothing in the queue yet';
+        return l10n.noSongsInQueue;
       case _rootLiked:
-        return 'No liked songs yet';
       case _rootOffline:
-        return 'Nothing downloaded yet';
       case _rootRecent:
-        return 'Nothing played yet';
+        return l10n.nothingHereYet;
       case _rootPlaylists:
-        return 'No playlists yet';
+        return l10n.noPlaylistsAdded;
     }
     return _parsePlaylistMediaId(parentMediaId) == null
         ? null
-        : 'This playlist is empty';
+        : l10n.playlistEmpty;
   }
 
   MediaItem _playlistMediaItem(Map playlist, String id) {
@@ -300,16 +317,17 @@ class AndroidAutoBrowser {
     }
 
     if (parentMediaId == AudioService.browsableRootId) {
+      final l10n = _l10n;
       return [
-        _browsableCategory(_rootQueue, 'Now Playing Queue'),
-        _browsableCategory(_rootLiked, 'Liked Songs'),
+        _browsableCategory(_rootQueue, l10n.queue),
+        _browsableCategory(_rootLiked, l10n.likedSongs),
         _browsableCategory(
           _rootPlaylists,
-          'Playlists',
+          l10n.playlists,
           playableHint: AndroidContentStyle.gridItemHintValue,
         ),
-        _browsableCategory(_rootOffline, 'Downloaded'),
-        _browsableCategory(_rootRecent, 'Recently Played'),
+        _browsableCategory(_rootOffline, l10n.offlineSongs),
+        _browsableCategory(_rootRecent, l10n.recentlyPlayed),
       ];
     }
 
