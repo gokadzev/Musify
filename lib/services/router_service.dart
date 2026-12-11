@@ -33,6 +33,7 @@ import 'package:musify/screens/import_spotify_playlist_page.dart';
 import 'package:musify/screens/library_page.dart';
 import 'package:musify/screens/local_files_page.dart';
 import 'package:musify/screens/local_sync_page.dart';
+import 'package:musify/screens/music_server_page.dart';
 import 'package:musify/screens/playlist_folder_page.dart';
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/radio_stations_page.dart';
@@ -268,6 +269,26 @@ class NavigationManager {
                 pageBuilder: (context, state) =>
                     _pushPage(child: const LocalFilesPage(), state: state),
               ),
+              GoRoute(
+                path: 'server',
+                pageBuilder: (context, state) => _pushPage(
+                  child: const MusicServerLibraryPage(),
+                  state: state,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'album',
+                    pageBuilder: (context, state) => _pushPage(
+                      child: MusicServerAlbumPage(
+                        album: Map<String, dynamic>.from(
+                          _extraAsMap(state.extra) ?? const {},
+                        ),
+                      ),
+                      state: state,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ],
@@ -313,6 +334,13 @@ class NavigationManager {
                 path: 'local-sync',
                 pageBuilder: (context, state) =>
                     _pushPage(child: const LocalSyncPage(), state: state),
+              ),
+              GoRoute(
+                path: 'music-server',
+                pageBuilder: (context, state) => _pushPage(
+                  child: const MusicServerSettingsPage(),
+                  state: state,
+                ),
               ),
             ],
           ),
