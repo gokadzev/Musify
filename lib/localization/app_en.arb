@@ -334,6 +334,16 @@
       }
     }
   },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
   "@wrappedPlays": {
     "placeholders": {
       "count": {
@@ -489,6 +499,12 @@
   "wrappedRepeatSong": "Your repeat anthem",
   "wrappedRepeatSongMonths": "{count, plural, =1{Your top song was number one once} other{Your top song was number one in {count} months}}",
   "wrappedRepeatSongNoMonths": "A year-long favorite, even without taking the monthly top spot.",
+  "wrappedRepeatLevelTakeover": "Repeat takeover",
+  "wrappedRepeatLevelClearFavorite": "Clear favorite",
+  "wrappedRepeatLevelNeckAndNeck": "Neck-and-neck",
+  "wrappedRepeatLevelSoloFavorite": "Solo favorite",
+  "wrappedRepeatPlayComparison": "{top} plays · #2 had {runnerUp}",
+  "wrappedRepeatDataNote": "Compared with tracks retained in your recap.",
   "wrappedSongOfTheMonth": "Song of the month",
   "wrappedTopArtist": "Your top artist",
   "wrappedTopArtists": "Top artists",

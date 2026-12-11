@@ -102,10 +102,7 @@ class _WrappedPageState extends State<WrappedPage> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Colors.black,
-              Colors.black.withAlpha(240),
-            ],
+            colors: [Colors.black, Colors.black.withAlpha(240)],
           ),
         ),
         child: SafeArea(
@@ -259,52 +256,65 @@ class _StoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground =
-        ThemeData.estimateBrightnessForColor(colors.first) == Brightness.dark
-        ? Colors.white
-        : Colors.black;
+    final themeColor = Color.lerp(colors.first, colors.last, 0.42)!;
+    final background = Color.lerp(const Color(0xFF15131B), themeColor, 0.48)!;
 
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: background,
         borderRadius: BorderRadius.circular(borderRadius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
-        ),
         boxShadow: [
           BoxShadow(
-            color: colors.first.withAlpha(60),
-            blurRadius: 16,
+            color: colors.first.withAlpha(32),
+            blurRadius: 20,
             offset: const Offset(0, 8),
           ),
         ],
       ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: foreground),
-        child: IconTheme.merge(
-          data: IconThemeData(color: foreground),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: child),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const ImageIcon(
-                      AssetImage('assets/icons/musify_icon.png'),
-                      size: 18,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Colors.white),
+          child: IconTheme.merge(
+            data: const IconThemeData(color: Colors.white),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Align(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: SizedBox(width: double.infinity, child: child),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Musify Wrapped · $year',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 2,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(160),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$year · YOUR YEAR IN MUSIC',
+                        style: TextStyle(
+                          color: Colors.white.withAlpha(190),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -313,11 +323,47 @@ class _StoryCard extends StatelessWidget {
   }
 }
 
-const _labelStyle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
+const _labelStyle = TextStyle(
+  color: Colors.white70,
+  fontSize: 13,
+  fontWeight: FontWeight.w800,
+  letterSpacing: 1.1,
+);
 const _headlineStyle = TextStyle(
-  fontSize: 40,
-  fontWeight: FontWeight.w900,
-  height: 1.05,
+  fontFamily: 'paytoneOne',
+  fontSize: 42,
+  fontWeight: FontWeight.w400,
+  height: 1.08,
+  letterSpacing: -0.5,
+);
+const _displayNumberStyle = TextStyle(
+  fontFamily: 'paytoneOne',
+  fontWeight: FontWeight.w400,
+  height: 1,
+);
+const _topSongArtworkShape = StarBorder(
+  points: 8,
+  pointRounding: 0.8,
+  valleyRounding: 0.2,
+  innerRadiusRatio: 0.6,
+);
+const _repeatArtworkShape = StarBorder(
+  points: 4,
+  pointRounding: 0.55,
+  valleyRounding: 0.4,
+  innerRadiusRatio: 0.78,
+);
+const _summaryArtworkShape = StarBorder(
+  points: 12,
+  pointRounding: 0.45,
+  valleyRounding: 0.5,
+  innerRadiusRatio: 0.82,
+);
+const _statIconShape = StarBorder(
+  points: 4,
+  pointRounding: 0.5,
+  valleyRounding: 0.4,
+  innerRadiusRatio: 0.82,
 );
 
 class _IntroCard extends StatelessWidget {
@@ -328,22 +374,25 @@ class _IntroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         FittedBox(
           child: Text(
             '${summary.year}',
-            style: const TextStyle(
-              fontSize: 120,
-              fontWeight: FontWeight.w900,
-              height: 1,
-            ),
+            style: _displayNumberStyle.copyWith(fontSize: 120),
           ),
         ),
         const Text('Wrapped', style: _headlineStyle),
         const SizedBox(height: 16),
-        Text(context.l10n!.wrappedIntro, style: _labelStyle),
+        Text(
+          context.l10n!.wrappedIntro,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withAlpha(205),
+            fontSize: 16,
+            height: 1.35,
+          ),
+        ),
       ],
     );
   }
@@ -360,24 +409,42 @@ class _MinutesCard extends StatelessWidget {
     final topMonth = summary.topMonth;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(context.l10n!.wrappedListenedFor, style: _labelStyle),
+        Text(
+          context.l10n!.wrappedListenedFor,
+          style: _labelStyle,
+          textAlign: TextAlign.center,
+        ),
         FittedBox(
           child: Text(
             NumberFormat.decimalPattern(locale).format(summary.totalMinutes),
-            style: const TextStyle(fontSize: 96, fontWeight: FontWeight.w900),
+            style: _displayNumberStyle.copyWith(fontSize: 100),
           ),
         ),
-        Text(context.l10n!.minutesListened, style: _labelStyle),
+        Text(
+          context.l10n!.minutesListened,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+        ),
         if (topMonth != null) ...[
-          const SizedBox(height: 32),
-          Text(
-            context.l10n!.wrappedTopMonth(
-              DateFormat.MMMM(locale).format(DateTime(summary.year, topMonth)),
-            ),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          const SizedBox(height: 28),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(FluentIcons.sparkle_24_filled, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  context.l10n!.wrappedTopMonth(
+                    DateFormat.MMMM(locale)
+                        .format(DateTime(summary.year, topMonth)),
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
         ],
       ],
@@ -399,15 +466,33 @@ class _TopArtistCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(context.l10n!.wrappedTopArtist, style: _labelStyle),
+        Center(child: Text(context.l10n!.wrappedTopArtist, style: _labelStyle)),
         const SizedBox(height: 8),
         Text(
           artists.first.name,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: _headlineStyle,
+          textAlign: TextAlign.center,
+          style: _headlineStyle.copyWith(fontSize: 48),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 16),
+        Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(FluentIcons.sparkle_24_filled, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                context.l10n!.wrappedPlays(artists.first.plays),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
         for (var i = 1; i < artists.length; i++)
           _RankRow(rank: i + 1, title: artists[i].name),
       ],
@@ -431,22 +516,31 @@ class _TopSongsCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(context.l10n!.wrappedTopSongs, style: _labelStyle),
+        Center(child: Text(context.l10n!.wrappedTopSongs, style: _labelStyle)),
         const SizedBox(height: 16),
-        _Artwork(song: top.song, size: 140),
+        Center(
+          child: _Artwork(
+            song: top.song,
+            size: 148,
+            shape: _topSongArtworkShape,
+            rotation: -0.035,
+          ),
+        ),
         const SizedBox(height: 12),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   top.song['title'] ?? '',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 28,
+                    fontFamily: 'paytoneOne',
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -454,7 +548,11 @@ class _TopSongsCard extends StatelessWidget {
                   '${top.song['artist']} · ${context.l10n!.wrappedPlays(top.plays)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (otherSongs.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -484,46 +582,234 @@ class _RepeatSongCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = summary.topSongs.first;
     final monthCount = summary.topSongMonthCount;
+    final numberFormat = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+    final repeatLevel = switch (summary.repeatLevel) {
+      WrappedRepeatLevel.takeover => context.l10n!.wrappedRepeatLevelTakeover,
+      WrappedRepeatLevel.clearFavorite =>
+        context.l10n!.wrappedRepeatLevelClearFavorite,
+      WrappedRepeatLevel.neckAndNeck =>
+        context.l10n!.wrappedRepeatLevelNeckAndNeck,
+      WrappedRepeatLevel.soloFavorite =>
+        context.l10n!.wrappedRepeatLevelSoloFavorite,
+    };
+    final accentColor = Theme.of(context).colorScheme.tertiary;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(context.l10n!.wrappedRepeatSong, style: _labelStyle),
-        const SizedBox(height: 20),
-        Center(child: _Artwork(song: top.song, size: 160)),
-        const SizedBox(height: 20),
-        Text(
-          top.song['title']?.toString() ?? '',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: _headlineStyle,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${top.song['artist'] ?? ''} · '
-          '${context.l10n!.wrappedPlays(top.plays)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            const Icon(FluentIcons.trophy_24_filled),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                monthCount > 0
-                    ? context.l10n!.wrappedRepeatSongMonths(monthCount)
-                    : context.l10n!.wrappedRepeatSongNoMonths,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+        Center(
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const StadiumBorder(),
+              color: Colors.white.withAlpha(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    FluentIcons.arrow_repeat_all_24_filled,
+                    size: 15,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    context.l10n!.wrappedRepeatSong,
+                    style: _labelStyle.copyWith(
+                      color: Colors.white,
+                      fontSize: 11,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 116,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          Transform.rotate(
+                            angle: -0.08,
+                            child: SizedBox.square(
+                              dimension: 108,
+                              child: DecoratedBox(
+                                decoration: ShapeDecoration(
+                                  shape: _summaryArtworkShape,
+                                  color: accentColor.withAlpha(190),
+                                ),
+                              ),
+                            ),
+                          ),
+                          _Artwork(
+                            song: top.song,
+                            size: 94,
+                            shape: _repeatArtworkShape,
+                            rotation: 0.035,
+                          ),
+                          Positioned(
+                            top: 3,
+                            right: 3,
+                            child: Transform.rotate(
+                              angle: 0.18,
+                              child: Icon(
+                                FluentIcons.sparkle_24_filled,
+                                size: 20,
+                                color: Theme.of(context).colorScheme.onTertiary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            top.song['title']?.toString() ?? '',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _headlineStyle.copyWith(fontSize: 27),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            top.song['artist']?.toString() ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            context.l10n!.wrappedPlays(top.plays),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'paytoneOne',
+                              fontSize: 17,
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Center(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: const StadiumBorder(),
+                      color: accentColor.withAlpha(52),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            FluentIcons.arrow_repeat_all_24_filled,
+                            size: 17,
+                            color: Theme.of(context).colorScheme.onTertiary,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              repeatLevel,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (summary.topSongs.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      context.l10n!.wrappedRepeatPlayComparison(
+                        numberFormat.format(summary.topSongs[0].plays),
+                        numberFormat.format(summary.topSongs[1].plays),
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    context.l10n!.wrappedRepeatDataNote,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withAlpha(180),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox.square(
+                        dimension: 32,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: _statIconShape,
+                            color: Colors.white.withAlpha(18),
+                          ),
+                          child: const Center(
+                            child: Icon(FluentIcons.trophy_24_filled, size: 17),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          monthCount > 0
+                              ? context.l10n!.wrappedRepeatSongMonths(monthCount)
+                              : context.l10n!.wrappedRepeatSongNoMonths,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -541,30 +827,77 @@ class _MonthsCard extends StatelessWidget {
     final months = summary.topSongByMonth.keys.toList()..sort();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(context.l10n!.wrappedSongOfTheMonth, style: _labelStyle),
+        Center(
+          child: Text(context.l10n!.wrappedSongOfTheMonth, style: _labelStyle),
+        ),
         const SizedBox(height: 12),
         Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.topStart,
-            child: SizedBox(
-              width: MediaQuery.sizeOf(context).width - 72,
-              child: Column(
-                children: [
-                  for (final month in months)
-                    _RankRow(
-                      label: DateFormat.MMM(locale)
-                          .format(DateTime(summary.year, month)),
-                      title: summary.topSongByMonth[month]!.song['title'] ?? '',
-                      subtitle:
-                          summary.topSongByMonth[month]!.song['artist'] ?? '',
-                      song: summary.topSongByMonth[month]!.song,
-                    ),
-                ],
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 440;
+              final columnCount = isWide ? 4 : 3;
+
+              return GridView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: months.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columnCount,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: isWide ? 0.92 : 0.7,
+                ),
+                itemBuilder: (context, index) {
+                  final month = months[index];
+                  final song = summary.topSongByMonth[month]!.song;
+
+                  return LayoutBuilder(
+                    builder: (context, tileConstraints) {
+                      final artworkSize = (tileConstraints.maxWidth * 0.68)
+                          .clamp(48.0, 88.0);
+
+                      return Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _Artwork(
+                            song: song,
+                            size: artworkSize,
+                            shape: switch (month % 3) {
+                              0 => _summaryArtworkShape,
+                              1 => _topSongArtworkShape,
+                              _ => _repeatArtworkShape,
+                            },
+                            rotation: month.isEven ? -0.025 : 0.025,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            DateFormat.MMM(locale)
+                                .format(DateTime(summary.year, month)),
+                            style: _labelStyle.copyWith(
+                              color: Colors.white,
+                              fontSize: 11,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          Text(
+                            song['title']?.toString() ?? '',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              );
+            },
           ),
         ),
       ],
@@ -585,10 +918,7 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-          ),
+          Text(title, style: _labelStyle.copyWith(fontSize: 11)),
           const SizedBox(height: 8),
           for (var i = 0; i < items.length; i++)
             Padding(
@@ -608,34 +938,63 @@ class _SummaryCard extends StatelessWidget {
     );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (summary.topSongs.isNotEmpty) ...[
-          Center(child: _Artwork(song: summary.topSongs.first.song, size: 170)),
-          const SizedBox(height: 28),
-        ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            column(context.l10n!.wrappedTopArtists, [
-              for (final artist in summary.topArtists) artist.name,
-            ]),
-            const SizedBox(width: 16),
-            column(context.l10n!.wrappedTopSongs, [
-              for (final song in summary.topSongs)
-                song.song['title']?.toString() ?? '',
-            ]),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text(
-          context.l10n!.minutesListened,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-        ),
-        Text(
-          NumberFormat.decimalPattern(locale).format(summary.totalMinutes),
-          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (summary.topSongs.isNotEmpty)
+                      _Artwork(
+                        song: summary.topSongs.first.song,
+                        size: 112,
+                        shape: _summaryArtworkShape,
+                        rotation: -0.025,
+                      ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.l10n!.minutesListened,
+                            style: _labelStyle,
+                          ),
+                          FittedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              NumberFormat.decimalPattern(locale)
+                                  .format(summary.totalMinutes),
+                              style: _displayNumberStyle.copyWith(fontSize: 54),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Divider(color: Colors.white.withAlpha(42), height: 1),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    column(context.l10n!.wrappedTopArtists, [
+                      for (final artist in summary.topArtists) artist.name,
+                    ]),
+                    const SizedBox(width: 16),
+                    column(context.l10n!.wrappedTopSongs, [
+                      for (final song in summary.topSongs)
+                        song.song['title']?.toString() ?? '',
+                    ]),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -644,15 +1003,13 @@ class _SummaryCard extends StatelessWidget {
 
 class _RankRow extends StatelessWidget {
   const _RankRow({
+    required this.rank,
     required this.title,
     this.subtitle,
-    this.rank,
-    this.label,
     this.song,
   });
 
-  final int? rank;
-  final String? label;
+  final int rank;
   final String title;
   final String? subtitle;
   final Map<String, dynamic>? song;
@@ -660,20 +1017,47 @@ class _RankRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final song = this.song;
+    final artworkIndex = rank;
+    final artworkShape = switch (artworkIndex % 3) {
+      0 => _summaryArtworkShape,
+      1 => _topSongArtworkShape,
+      _ => _repeatArtworkShape,
+    };
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           SizedBox(
-            width: 44,
-            child: Text(
-              label ?? '#$rank',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+            width: 34,
+            child: SizedBox.square(
+              dimension: 32,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: _statIconShape,
+                  color: Colors.white.withAlpha(22),
+                ),
+                child: Center(
+                  child: Text(
+                    '#$rank',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
+          const SizedBox(width: 10),
           if (song != null) ...[
-            _Artwork(song: song, size: 40),
+            _Artwork(
+              song: song,
+              size: 42,
+              shape: artworkShape,
+              rotation: artworkIndex.isEven ? -0.02 : 0.02,
+            ),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -706,31 +1090,38 @@ class _RankRow extends StatelessWidget {
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork({required this.song, required this.size});
+  const _Artwork({
+    required this.song,
+    required this.size,
+    this.shape,
+    this.rotation = 0,
+  });
 
   final Map<String, dynamic> song;
   final double size;
+  final ShapeBorder? shape;
+  final double rotation;
 
   @override
   Widget build(BuildContext context) {
     final placeholder = NullArtworkWidget(
       size: size,
       iconSize: size / 2.5,
-      borderRadius: size / 10,
+      borderRadius: size / 5,
     );
-    final image = song['image']?.toString();
-    if (image == null || image.trim().isEmpty) return placeholder;
-
-    // YouTube's 4:3 thumbnails letterbox a 16:9 frame: zoom past the black
-    // bands so the cover fills the square.
-    final isLetterboxed =
-        image.contains('ytimg.com') &&
-        image.contains('default.jpg') &&
-        !image.contains('maxresdefault');
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size / 10),
-      child: CachedNetworkImage(
-        imageUrl: image,
+    final imageUrl = song['image']?.toString();
+    final Widget artwork;
+    if (imageUrl == null || imageUrl.trim().isEmpty) {
+      artwork = placeholder;
+    } else {
+      // YouTube's 4:3 thumbnails letterbox a 16:9 frame: zoom past the black
+      // bands so the cover fills the square.
+      final isLetterboxed =
+          imageUrl.contains('ytimg.com') &&
+          imageUrl.contains('default.jpg') &&
+          !imageUrl.contains('maxresdefault');
+      artwork = CachedNetworkImage(
+        imageUrl: imageUrl,
         width: size,
         height: size,
         imageBuilder: (_, provider) => Transform.scale(
@@ -744,7 +1135,42 @@ class _Artwork extends StatelessWidget {
         ),
         placeholder: (_, _) => SizedBox.square(dimension: size),
         errorWidget: (_, _, _) => placeholder,
-      ),
+      );
+    }
+
+    final shape = this.shape;
+    if (shape != null) {
+      return Transform.rotate(
+        angle: rotation,
+        child: SizedBox.square(
+          dimension: size,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: shape,
+              color: Theme.of(context).colorScheme.tertiary,
+              shadows: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(55),
+                  blurRadius: size / 8,
+                  offset: Offset(0, size / 16),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(size * 0.055),
+              child: ClipPath(
+                clipper: ShapeBorderClipper(shape: shape),
+                child: SizedBox.square(dimension: size * 0.89, child: artwork),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size / 5),
+      child: artwork,
     );
   }
 }
