@@ -1,11 +1,52 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/io_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:rxdart/rxdart.dart';
+
+/// The cover of [artUri] as Android Auto can open it. The car runs in its
+/// own process and cannot read a `file://` path in the app's private storage,
+/// so a downloaded song's cover goes through the app's ArtworkProvider
+/// (authority `<package>.artwork`). Any other URI is returned as is.
+@visibleForTesting
+Uri? carArtUri(Uri? artUri, {required String? packageName}) {
+  if (artUri == null || artUri.scheme != 'file' || packageName == null) {
+    return artUri;
+  }
+  final segments = artUri.pathSegments;
+  if (segments.length < 2 ||
+      segments[segments.length - 2] != FilePaths.artworksDir) {
+    return artUri;
+  }
+  return Uri(
+    scheme: 'content',
+    host: '$packageName.artwork',
+    pathSegments: [segments.last],
+  );
+}
+
+/// The app's package name, which differs between the release, F-Droid and
+/// debug builds.
+final String? _packageName = () {
+  if (!Platform.isAndroid) return null;
+  try {
+    final name = File('/proc/self/cmdline')
+        .readAsStringSync()
+        .split('\x00')
+        .first
+        .split(':')
+        .first;
+    return name.isEmpty ? null : name;
+  } catch (_) {
+    return null;
+  }
+}();
 
 abstract interface class AndroidAutoHost {
   List<Map> get browserQueue;
@@ -108,8 +149,10 @@ class AndroidAutoBrowser {
     bool? playable,
   }) {
     final artist = song['artist']?.toString().trim() ?? '';
-    return mapToMediaItem(song).copyWith(
+    final item = mapToMediaItem(song);
+    return item.copyWith(
       id: mediaId,
+      artUri: carArtUri(item.artUri, packageName: _packageName),
       playable: playable,
       displayTitle: song['title']?.toString(),
       displaySubtitle: artist.isEmpty ? 'Musify' : artist,
