@@ -386,22 +386,30 @@ class _StoryCard extends StatelessWidget {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Container(
-                            width: 18,
-                            height: 2,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withAlpha(150),
-                              borderRadius: BorderRadius.circular(2),
+                          const ImageIcon(
+                            AssetImage('assets/icons/musify_icon.png'),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Musify',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '$year · YOUR YEAR IN MUSIC',
-                            style: TextStyle(
-                              color: Colors.white.withAlpha(190),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
+                          Expanded(
+                            child: Text(
+                              '$year',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withAlpha(190),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
                             ),
                           ),
                         ],
