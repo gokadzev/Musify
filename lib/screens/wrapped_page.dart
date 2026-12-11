@@ -30,6 +30,8 @@ import 'package:musify/services/router_service.dart';
 import 'package:musify/utilities/recap_share.dart';
 import 'package:musify/utilities/wrapped_utils.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
+import 'package:musify/widgets/shapes/four_sided_cookie_shape.dart';
+import 'package:musify/widgets/shapes/seven_sided_cookie_shape.dart';
 
 /// Opens the yearly Wrapped when the annual recap is available.
 class WrappedButton extends StatelessWidget {
@@ -95,14 +97,15 @@ class _WrappedPageState extends State<WrappedPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: colorScheme.surface,
       body: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Colors.black, Colors.black.withAlpha(240)],
+            colors: [colorScheme.surface, colorScheme.surfaceContainer],
           ),
         ),
         child: SafeArea(
@@ -123,7 +126,10 @@ class _WrappedPageState extends State<WrappedPage> {
             child: Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 18),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 18,
+              ),
             ),
           ),
         ),
@@ -169,11 +175,15 @@ class _WrappedPageState extends State<WrappedPage> {
                 Expanded(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
-                    height: 3,
+                    height: i == _index ? 5 : 3,
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
-                      color: i <= _index ? Colors.white : Colors.white30,
-                      borderRadius: BorderRadius.circular(1.5),
+                      color: i < _index
+                          ? colorScheme.primary
+                          : i == _index
+                          ? colorScheme.tertiary
+                          : colorScheme.onSurface.withAlpha(64),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
@@ -201,7 +211,10 @@ class _WrappedPageState extends State<WrappedPage> {
                   key: _cardKeys[index],
                   child: _StoryCard(
                     year: summary.year,
+                    index: index,
                     colors: gradients[index],
+                    isActive: index == _index,
+                    reduceMotion: MediaQuery.disableAnimationsOf(context),
                     borderRadius: isMobile ? 20.0 : 32.0,
                     child: cards[index],
                   ),
@@ -234,7 +247,7 @@ class _CloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.onSurface,
       icon: const Icon(FluentIcons.dismiss_24_regular),
       onPressed: () => Navigator.of(context).pop(),
     );
@@ -244,30 +257,55 @@ class _CloseButton extends StatelessWidget {
 class _StoryCard extends StatelessWidget {
   const _StoryCard({
     required this.year,
+    required this.index,
     required this.colors,
+    required this.isActive,
+    required this.reduceMotion,
     required this.child,
     this.borderRadius = 28,
   });
 
   final int year;
+  final int index;
   final List<Color> colors;
+  final bool isActive;
+  final bool reduceMotion;
   final Widget child;
   final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final themeColor = Color.lerp(colors.first, colors.last, 0.42)!;
-    final background = Color.lerp(const Color(0xFF15131B), themeColor, 0.48)!;
+    final baseSurface = Color.lerp(
+      const Color(0xFF0F0D15),
+      colorScheme.surface,
+      0.08,
+    )!;
+    final background = Color.lerp(baseSurface, themeColor, 0.34)!;
+    final accentShape = _storyAccentShapes[index % _storyAccentShapes.length];
+    final animationDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 420);
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: background,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(background, colors.first, 0.12)!,
+            background,
+            Color.lerp(background, colors.last, 0.18)!,
+          ],
+        ),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: colors.first.withAlpha(54)),
         boxShadow: [
           BoxShadow(
-            color: colors.first.withAlpha(32),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: colors.first.withAlpha(48),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -277,44 +315,97 @@ class _StoryCard extends StatelessWidget {
           style: const TextStyle(color: Colors.white),
           child: IconTheme.merge(
             data: const IconThemeData(color: Colors.white),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Align(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 640),
-                        child: SizedBox(width: double.infinity, child: child),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: -76,
+                  right: -54,
+                  child: Transform.rotate(
+                    angle: index.isEven ? -0.16 : 0.13,
+                    child: SizedBox.square(
+                      dimension: 220,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape: accentShape,
+                          color: colors.last.withAlpha(38),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Container(
-                        width: 18,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withAlpha(160),
-                          borderRadius: BorderRadius.circular(2),
+                ),
+                Positioned(
+                  bottom: 60,
+                  left: -32,
+                  child: Transform.rotate(
+                    angle: 0.24,
+                    child: SizedBox.square(
+                      dimension: 86,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape:
+                              _storyAccentShapes[(index + 2) %
+                                  _storyAccentShapes.length],
+                          color: colors.first.withAlpha(26),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$year · YOUR YEAR IN MUSIC',
-                        style: TextStyle(
-                          color: Colors.white.withAlpha(190),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Align(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 640),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: AnimatedSlide(
+                                offset: isActive
+                                    ? Offset.zero
+                                    : const Offset(0, 0.018),
+                                duration: animationDuration,
+                                curve: Curves.easeOutCubic,
+                                child: AnimatedScale(
+                                  scale: isActive ? 1 : 0.985,
+                                  duration: animationDuration,
+                                  curve: Curves.easeOutBack,
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(150),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$year · YOUR YEAR IN MUSIC',
+                            style: TextStyle(
+                              color: Colors.white.withAlpha(190),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -324,20 +415,20 @@ class _StoryCard extends StatelessWidget {
 }
 
 const _labelStyle = TextStyle(
-  color: Colors.white70,
   fontSize: 13,
   fontWeight: FontWeight.w800,
   letterSpacing: 1.1,
 );
+const _displayFontFamily = 'paytoneOne';
 const _headlineStyle = TextStyle(
-  fontFamily: 'paytoneOne',
+  fontFamily: _displayFontFamily,
   fontSize: 42,
   fontWeight: FontWeight.w400,
   height: 1.08,
   letterSpacing: -0.5,
 );
 const _displayNumberStyle = TextStyle(
-  fontFamily: 'paytoneOne',
+  fontFamily: _displayFontFamily,
   fontWeight: FontWeight.w400,
   height: 1,
 );
@@ -347,24 +438,28 @@ const _topSongArtworkShape = StarBorder(
   valleyRounding: 0.2,
   innerRadiusRatio: 0.6,
 );
-const _repeatArtworkShape = StarBorder(
-  points: 4,
-  pointRounding: 0.55,
-  valleyRounding: 0.4,
-  innerRadiusRatio: 0.78,
+const _repeatArtworkShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(28)),
 );
-const _summaryArtworkShape = StarBorder(
-  points: 12,
-  pointRounding: 0.45,
-  valleyRounding: 0.5,
-  innerRadiusRatio: 0.82,
-);
-const _statIconShape = StarBorder(
-  points: 4,
-  pointRounding: 0.5,
-  valleyRounding: 0.4,
-  innerRadiusRatio: 0.82,
-);
+const _summaryArtworkShape = CircleBorder();
+const _storyAccentShapes = <ShapeBorder>[
+  StarBorder(
+    points: 8,
+    pointRounding: 0.75,
+    valleyRounding: 0.25,
+    innerRadiusRatio: 0.66,
+  ),
+  CircleBorder(),
+  RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(56))),
+  BeveledRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(48))),
+  StarBorder(
+    points: 4,
+    pointRounding: 0.55,
+    valleyRounding: 0.4,
+    innerRadiusRatio: 0.78,
+  ),
+  StadiumBorder(),
+];
 
 class _IntroCard extends StatelessWidget {
   const _IntroCard({required this.summary});
@@ -539,7 +634,7 @@ class _TopSongsCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 28,
-                    fontFamily: 'paytoneOne',
+                    fontFamily: _displayFontFamily,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -609,10 +704,7 @@ class _RepeatSongCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    FluentIcons.arrow_repeat_all_24_filled,
-                    size: 15,
-                  ),
+                  const Icon(FluentIcons.arrow_repeat_all_24_filled, size: 15),
                   const SizedBox(width: 7),
                   Text(
                     context.l10n!.wrappedRepeatSong,
@@ -643,14 +735,10 @@ class _RepeatSongCard extends StatelessWidget {
                         children: [
                           Transform.rotate(
                             angle: -0.08,
-                            child: SizedBox.square(
-                              dimension: 108,
-                              child: DecoratedBox(
-                                decoration: ShapeDecoration(
-                                  shape: _summaryArtworkShape,
-                                  color: accentColor.withAlpha(190),
-                                ),
-                              ),
+                            child: SevenSidedCookieShape(
+                              size: 108,
+                              color: accentColor.withAlpha(190),
+                              child: const SizedBox.shrink(),
                             ),
                           ),
                           _Artwork(
@@ -701,7 +789,7 @@ class _RepeatSongCard extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontFamily: 'paytoneOne',
+                              fontFamily: _displayFontFamily,
                               fontSize: 17,
                               height: 1.1,
                             ),
@@ -726,10 +814,14 @@ class _RepeatSongCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            FluentIcons.arrow_repeat_all_24_filled,
-                            size: 17,
-                            color: Theme.of(context).colorScheme.onTertiary,
+                          FourSidedCookieShape(
+                            size: 30,
+                            color: accentColor.withAlpha(88),
+                            child: Icon(
+                              FluentIcons.arrow_repeat_all_24_filled,
+                              size: 17,
+                              color: Theme.of(context).colorScheme.onTertiary,
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Flexible(
@@ -779,23 +871,21 @@ class _RepeatSongCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox.square(
-                        dimension: 32,
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            shape: _statIconShape,
-                            color: Colors.white.withAlpha(18),
-                          ),
-                          child: const Center(
-                            child: Icon(FluentIcons.trophy_24_filled, size: 17),
-                          ),
+                      FourSidedCookieShape(
+                        size: 32,
+                        color: accentColor.withAlpha(72),
+                        child: const Icon(
+                          FluentIcons.trophy_24_filled,
+                          size: 17,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           monthCount > 0
-                              ? context.l10n!.wrappedRepeatSongMonths(monthCount)
+                              ? context.l10n!.wrappedRepeatSongMonths(
+                                  monthCount,
+                                )
                               : context.l10n!.wrappedRepeatSongNoMonths,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -1030,22 +1120,15 @@ class _RankRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 34,
-            child: SizedBox.square(
-              dimension: 32,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: _statIconShape,
-                  color: Colors.white.withAlpha(22),
-                ),
-                child: Center(
-                  child: Text(
-                    '#$rank',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+            child: SevenSidedCookieShape(
+              size: 32,
+              color: Colors.white.withAlpha(22),
+              child: Text(
+                '#$rank',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
