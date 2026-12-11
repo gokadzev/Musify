@@ -33,7 +33,7 @@ dependencies:
   hive_ce: ^2.25.0
   hive_ce_flutter: ^2.6.2
   html: ^0.15.8
-  http: ^1.6.0
+  http: ^1.7.0
   intl: ^0.20.2
   just_audio: ^0.10.6
   just_audio_media_kit:
