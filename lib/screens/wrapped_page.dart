@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/router_service.dart';
+import 'package:musify/utilities/platform_utils.dart';
 import 'package:musify/utilities/recap_share.dart';
 import 'package:musify/utilities/wrapped_utils.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
@@ -226,11 +227,14 @@ class _WrappedPageState extends State<WrappedPage> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: FilledButton.tonalIcon(
-            onPressed: () => shareRecapImage(
-              context,
-              key: _cardKeys[_index],
-              fileName: 'musify-${summary.year}-wrapped-${_index + 1}.png',
-            ),
+            onPressed: !isDesktopPlatform
+                ? () => shareRecapImage(
+                    context,
+                    key: _cardKeys[_index],
+                    fileName:
+                        'musify-${summary.year}-wrapped-${_index + 1}.png',
+                  )
+                : null,
             icon: const Icon(FluentIcons.share_24_regular),
             label: Text(context.l10n!.shareRecap),
           ),

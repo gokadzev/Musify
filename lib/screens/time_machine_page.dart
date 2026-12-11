@@ -31,6 +31,7 @@ import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
+import 'package:musify/utilities/platform_utils.dart';
 import 'package:musify/utilities/recap_share.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
@@ -197,11 +198,13 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
 
     return _PeriodSection(
       title: monthTitle,
-      onShare: () => shareRecapImage(
-        context,
-        key: shareKey,
-        fileName: 'musify-$monthKey-recap.png',
-      ),
+      onShare: !isDesktopPlatform
+          ? () => shareRecapImage(
+              context,
+              key: shareKey,
+              fileName: 'musify-$monthKey-recap.png',
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -231,11 +234,13 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
 
     return _PeriodSection(
       title: '${context.l10n!.annualRecap} $year',
-      onShare: () => shareRecapImage(
-        context,
-        key: _yearShareKey,
-        fileName: 'musify-$year-recap.png',
-      ),
+      onShare: !isDesktopPlatform
+          ? () => shareRecapImage(
+              context,
+              key: _yearShareKey,
+              fileName: 'musify-$year-recap.png',
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -373,7 +378,7 @@ class _PeriodSection extends StatelessWidget {
 
   final String title;
   final Widget child;
-  final VoidCallback onShare;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -401,7 +406,9 @@ class _PeriodSection extends StatelessWidget {
                   onPressed: onShare,
                   icon: Icon(
                     FluentIcons.share_24_regular,
-                    color: theme.colorScheme.primary,
+                    color: onShare == null
+                        ? theme.disabledColor
+                        : theme.colorScheme.primary,
                   ),
                 ),
               ],
