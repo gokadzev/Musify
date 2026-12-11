@@ -48,6 +48,8 @@ import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/update_manager.dart';
 import 'package:musify/services/windows_media_controls.dart';
+import 'package:musify/services/youtube_music/ytm_account_service.dart';
+import 'package:musify/services/youtube_music/ytm_history_service.dart';
 import 'package:musify/theme/app_themes.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/language_utils.dart';
@@ -214,6 +216,8 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(LocalSyncService.instance.syncOnResume());
+      // Plays queued while offline or in the background go out now.
+      unawaited(YtmHistoryService.instance.flush());
     }
     super.didChangeAppLifecycleState(state);
     // Persist listening stats when the app leaves the foreground. This is the
@@ -374,6 +378,7 @@ Future<void> initialisation() async {
 
     unawaited(initializeWindowsMediaControls());
     unawaited(initializeLinuxMediaControls());
+    unawaited(_startYoutubeMusicHistory());
 
     // Init router
     NavigationManager.instance;
@@ -533,4 +538,25 @@ void _showPlaylistError() {
     NavigationManager().context,
     NavigationManager().context.l10n!.failedToLoadPlaylist,
   );
+}
+
+/// The optional YouTube Music account and its history reporting. Does
+/// nothing on platforms without the sign-in WebView, and sends nothing
+/// until the user signs in and turns it on.
+Future<void> _startYoutubeMusicHistory() async {
+  if (!YtmAccountService.isSupportedPlatform) return;
+  try {
+    await YtmAccountService.instance.initialise();
+    YtmHistoryService.instance.attach(
+      mediaItems: audioHandler.mediaItem,
+      playerStates: audioHandler.audioPlayer.playerStateStream,
+      positions: audioHandler.audioPlayer.positionStream,
+    );
+  } catch (e, stackTrace) {
+    logger.log(
+      'YouTube Music history could not start',
+      error: e,
+      stackTrace: stackTrace,
+    );
+  }
 }
