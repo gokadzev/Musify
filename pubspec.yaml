@@ -13,9 +13,12 @@ environment:
 
 dependencies:
   app_links: ^7.2.2
+  archive: ^4.7.1
   audio_metadata_reader: ^1.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
+  backup_folder:
+    path: ./packages/backup_folder
   cached_network_image: ^4.1.1
   crypto: ^3.0.8
   cryptography: ^2.9.0
