@@ -267,6 +267,132 @@
   "spotifyPlaylistMissingSongs": "Songs not found",
   "spotifyPlaylistNameHint": "Imported Spotify playlist",
   "spotifyPlaylistProgress": "Searching {done} of {total}",
+  "spotifyExportTitle": "No Premium? Import your Spotify data",
+  "spotifyExportStep1Title": "1. Request your data",
+  "spotifyExportStep1": "On Spotify's privacy page, request your Account data (not the extended streaming history). Spotify emails you a ZIP file, usually within a few days.",
+  "spotifyExportRequest": "Open Spotify's privacy page",
+  "spotifyExportStep2Title": "2. Import the ZIP",
+  "spotifyExportStep2": "Choose that ZIP here. Musify adds your liked songs and playlists. Import a newer export later to bring the changes; songs you removed in Musify stay removed.",
+  "spotifyExportChoose": "Choose the ZIP",
+  "spotifyExportImporting": "Importing… {done} of {total} lists",
+  "@spotifyExportImporting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "spotifyExportEmpty": "No liked songs or playlists in this file. Make sure it is the Account data export.",
+  "spotifySyncTitle": "Spotify sync",
+  "spotifySyncAccount": "Account",
+  "spotifySyncTileDescription": "Bring liked songs and playlists from Spotify. Live sync needs Spotify Premium",
+  "spotifySyncIntro": "Keep your liked songs and playlists the same in Musify and Spotify. Spotify no longer gives small apps like Musify a shared access key, so you create your own free Spotify developer app and paste its Client ID here. It takes about two minutes.",
+  "spotifySyncPremiumTitle": "Spotify Premium required",
+  "spotifySyncPremiumNote": "Spotify only lets Premium accounts create the developer app this sync needs. Without Premium, import your Spotify data export instead (at the bottom of this page): it brings your liked songs and playlists, without live sync.",
+  "spotifySyncStep1Title": "1. Create a Spotify app",
+  "spotifySyncStep1": "Open the Spotify developer dashboard, sign in and choose Create app. Any name and description work. When asked which APIs you plan to use, tick Web API.",
+  "spotifySyncOpenDashboard": "Open the dashboard",
+  "spotifySyncStep2Title": "2. Add the redirect URI",
+  "spotifySyncStep2": "In the app's settings, add the address of each device you use Musify on to Redirect URIs, exactly as written, then save.",
+  "spotifySyncPhone": "Phone",
+  "spotifySyncComputer": "Computer",
+  "spotifySyncCopied": "Copied",
+  "spotifySyncStep3Title": "3. Paste the Client ID",
+  "spotifySyncStep3": "Copy the Client ID shown on the app's page. Musify does not need the client secret.",
+  "spotifySyncClientId": "Client ID",
+  "spotifySyncInvalidClientId": "A Client ID has 32 letters and digits",
+  "spotifySyncConnect": "Connect to Spotify",
+  "spotifySyncWaitingBrowser": "Finish signing in in your browser…",
+  "spotifySyncConnectFailed": "Could not connect to Spotify: {error}",
+  "@spotifySyncConnectFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "spotifySyncOtherUsers": "Other people can use your developer app too: add their Spotify email under User Management (up to five people).",
+  "spotifySyncConnectedAs": "Connected as {name}",
+  "@spotifySyncConnectedAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spotifySyncDisconnect": "Disconnect",
+  "spotifySyncDisconnectConfirm": "Disconnect from Spotify? Songs that were already synced stay in your library.",
+  "spotifySyncFrequency": "Sync frequency",
+  "spotifySyncManual": "Manual",
+  "spotifySyncManualDescription": "Only when you choose Sync now",
+  "spotifySyncRealtime": "While Musify is open",
+  "spotifySyncRealtimeDescription": "When Musify opens, every 15 minutes and shortly after a change",
+  "spotifySyncDaily": "Daily",
+  "spotifySyncDailyDescription": "When Musify is open and the last sync is a day old",
+  "spotifySyncWeekly": "Weekly",
+  "spotifySyncWeeklyDescription": "When Musify is open and the last sync is a week old",
+  "spotifySyncWhat": "What to sync",
+  "spotifySyncBothWays": "Changes go both ways: a song added or removed on one side is added or removed on the other at the next sync. The first sync only adds songs.",
+  "spotifySyncSpotifyPlaylists": "Spotify playlists",
+  "spotifySyncSpotifyPlaylistsNote": "Spotify only shares the songs of playlists you own. To copy someone else's playlist, use the Spotify playlist import.",
+  "spotifySyncNotOwned": "Not yours, cannot be synced",
+  "spotifySyncMusifyPlaylists": "Musify playlists",
+  "spotifySyncMusifyPlaylistsNote": "A Musify playlist you select is created on Spotify and kept in sync.",
+  "spotifySyncSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@spotifySyncSongCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spotifySyncLoadPlaylistsFailed": "Could not load your Spotify playlists",
+  "spotifySyncNow": "Sync now",
+  "spotifySyncInProgress": "Syncing…",
+  "spotifySyncNever": "Not synced yet",
+  "spotifySyncResult": "{toMusify} added to Musify, {toSpotify} added to Spotify, {removed} removed",
+  "@spotifySyncResult": {
+    "placeholders": {
+      "toMusify": {
+        "type": "int"
+      },
+      "toSpotify": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "spotifySyncNotFound": "{count, plural, =1{1 song was not found on the other side} other{{count} songs were not found on the other side}}",
+  "@spotifySyncNotFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spotifySyncShowNotFound": "Show",
+  "spotifySyncRateLimited": "Spotify or YouTube asked Musify to slow down. The rest will be synced next time.",
+  "spotifySyncFailedPlaylists": "Could not sync: {names}",
+  "@spotifySyncFailedPlaylists": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "spotifySyncReconnect": "Connect again to keep syncing ({error})",
+  "@spotifySyncReconnect": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "suggestedArtists": "Suggested artists",
   "suggestedPlaylists": "Suggested playlists",
   "syncAllNow": "Sync now",

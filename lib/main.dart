@@ -37,6 +37,7 @@ import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/desktop_media_artwork.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/library_sync/library_sync_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_files_service.dart';
@@ -214,6 +215,7 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(LocalSyncService.instance.syncOnResume());
+      unawaited(LibrarySyncService.instance.syncIfDue());
     }
     super.didChangeAppLifecycleState(state);
     // Persist listening stats when the app leaves the foreground. This is the
@@ -321,6 +323,18 @@ Future<void> initialisation() async {
 
     // Nothing else removes cache entries nobody asks for again.
     unawaited(cleanupOldCacheEntries());
+
+    unawaited(() async {
+      try {
+        await LibrarySyncService.instance.initialise();
+      } catch (e, stackTrace) {
+        logger.log(
+          'Spotify sync could not start',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }());
 
     unawaited(() async {
       try {
@@ -473,6 +487,7 @@ Future<void> initializeLinuxMediaControls() async {
 }
 
 void handleIncomingLink(Uri? uri) async {
+  if (uri != null && LibrarySyncService.instance.handleCallback(uri)) return;
   if (uri == null || uri.scheme != 'musify' || uri.host != 'playlist') return;
 
   if (uri.pathSegments.length < 2 || uri.pathSegments[0] != 'custom') return;
