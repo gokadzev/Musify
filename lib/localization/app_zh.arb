@@ -26,10 +26,10 @@
   "audioQualityHigh": "高",
   "audioQualityLow": "低",
   "audioQualityMedium": "中",
-  "audioQualityMsg": "音质更新",
+  "audioQualityMsg": "音质已更新",
   "automaticSongPicker": "系统自动选择歌曲",
   "automaticSongPickerDescription": "当前曲目完结后自动播放随机一首歌曲。",
-  "automaticUpdateChecks": "自动查看最新更新",
+  "automaticUpdateChecks": "自动检查更新",
   "automaticUpdateChecksDescription": "应用启动时自动检查更新。",
   "back": "返回",
   "backToFavorites": "返回心仪歌单",
@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "选中的数据过大。请少选择一些类别。",
   "syncErrorUnreachable": "{device} 不可达。您的数据是安全的；请确保两个设备在同一网络上。",
   "syncErrorFailed": "与 {device} 同步失败。请重试。",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "使用代理",
   "useProxyDescription": "仅在流媒体播放失败时才使用代理，不必要的代理使用可能会导致播放中断。",
   "userPlaylists": "用户播放列表",
+  "wrappedIntro": "Let's look back at your year on Musify",
+  "wrappedListenedFor": "You listened for",
+  "wrappedNoPlays": "Your Wrapped will show up here once you have listened to some music this year",
+  "wrappedOpen": "Your {year} Wrapped",
+  "wrappedPlays": "{count, plural, =1{1 play} other{{count} plays}}",
+  "wrappedRepeatSong": "Your repeat anthem",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Your top song was number one once} other{Your top song was number one in {count} months}}",
+  "wrappedRepeatSongNoMonths": "A year-long favorite, even without taking the monthly top spot.",
+  "wrappedRepeatLevelTakeover": "Repeat takeover",
+  "wrappedRepeatLevelClearFavorite": "Clear favorite",
+  "wrappedRepeatLevelNeckAndNeck": "Neck-and-neck",
+  "wrappedRepeatLevelSoloFavorite": "Solo favorite",
+  "wrappedRepeatPlayComparison": "{top} plays · #2 had {runnerUp}",
+  "wrappedRepeatDataNote": "Compared with tracks retained in your recap.",
+  "wrappedSongOfTheMonth": "Song of the month",
+  "wrappedTopArtist": "Your top artist",
+  "wrappedTopArtists": "Top artists",
+  "wrappedTopMonth": "Your biggest month: {month}",
+  "wrappedTopSongs": "Your top songs",
+  "localFiles": "Local files",
+  "addLocalFiles": "Add files",
+  "localFilesToggle": "Show local files",
+  "localFilesToggleDescription": "Play audio files stored on this device from the library without copying them. They are never downloaded, liked, synced or counted in your recap.",
+  "localFilesEmpty": "No local files yet. Add audio files from this device to play them here.",
+  "localFileUnavailable": "Local file unavailable. It may have been moved, renamed, or deleted.",
+  "localFilesImportResult": "{added} added, {failed} could not be added.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Remove from this list",
+  "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
   "yes": "是",
   "youtubePlaylistLinkOrId": "YouTube 播放列表链接或 ID"
 }
