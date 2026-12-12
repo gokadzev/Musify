@@ -83,12 +83,16 @@ class WrappedSummary {
 
   int get topSongMonthCount {
     if (topSongs.isEmpty) return 0;
-    final songId = topSongs.first.song['ytid']?.toString();
-    if (songId == null || songId.isEmpty) return 0;
+    // Songs imported from other services have no YouTube id.
+    String idOf(WrappedSongStat stat) =>
+        stat.song['ytid']?.toString() ??
+        listeningMatchKey(
+          stat.song['title']?.toString() ?? '',
+          stat.song['artist']?.toString() ?? '',
+        );
 
-    return topSongByMonth.values
-        .where((song) => song.song['ytid']?.toString() == songId)
-        .length;
+    final songId = idOf(topSongs.first);
+    return topSongByMonth.values.where((song) => idOf(song) == songId).length;
   }
 }
 

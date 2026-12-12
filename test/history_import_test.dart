@@ -122,6 +122,7 @@ void main() {
     );
     expect(summary.topSongs.single.song['ytid'], 'yt1');
     expect(summary.topSongs.single.plays, 3);
+    expect(buildWrappedSummary(spotify, 2026).topSongMonthCount, 1);
   });
 
   group('imports', () {
