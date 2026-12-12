@@ -20,6 +20,7 @@
  */
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
@@ -28,6 +29,7 @@ import 'package:musify/main.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/screens/wrapped_page.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
@@ -87,11 +89,26 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
     );
   }
 
+  PreferredSizeWidget _buildAppBar(BuildContext context) => AppBar(
+    title: Text(context.l10n!.timeMachine),
+    actions: [
+      IconButton(
+        tooltip: context.l10n!.importListeningHistory,
+        icon: const Icon(FluentIcons.arrow_import_24_regular),
+        onPressed: () async {
+          await context.push(NavigationManager.importHistoryPath);
+          // Imported plays can make the Wrapped available.
+          if (mounted) setState(() {});
+        },
+      ),
+    ],
+  );
+
   Widget _buildEmptyState(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n!.timeMachine)),
+      appBar: _buildAppBar(context),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -106,6 +123,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
               context.l10n!.noListeningStats,
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            const WrappedButton(),
           ],
         ),
       ),
@@ -123,7 +141,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n!.timeMachine)),
+      appBar: _buildAppBar(context),
       body: ListView.builder(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 24),
         scrollCacheExtent: const ScrollCacheExtent.pixels(500),

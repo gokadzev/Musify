@@ -19,6 +19,7 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'package:musify/utilities/listening_history_import.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 
 const wrappedTopLimit = 5;
@@ -82,12 +83,16 @@ class WrappedSummary {
 
   int get topSongMonthCount {
     if (topSongs.isEmpty) return 0;
-    final songId = topSongs.first.song['ytid']?.toString();
-    if (songId == null || songId.isEmpty) return 0;
+    // Songs imported from other services have no YouTube id.
+    String idOf(WrappedSongStat stat) =>
+        stat.song['ytid']?.toString() ??
+        listeningMatchKey(
+          stat.song['title']?.toString() ?? '',
+          stat.song['artist']?.toString() ?? '',
+        );
 
-    return topSongByMonth.values
-        .where((song) => song.song['ytid']?.toString() == songId)
-        .length;
+    final songId = idOf(topSongs.first);
+    return topSongByMonth.values.where((song) => idOf(song) == songId).length;
   }
 }
 
@@ -160,6 +165,85 @@ WrappedSummary buildWrappedSummary(
     topSongByMonth: topSongByMonth,
     topMonth: topMonth,
   );
+}
+
+/// Adds [imported] months (see `importedListeningMonths`) to the Time
+/// Machine [months]. An imported song without a YouTube id is counted with
+/// the Time Machine song of the same title and artist when there is one, so
+/// a song played on Spotify and in Musify is one song.
+Map<String, dynamic> combineListeningMonths(
+  Map<String, dynamic> months,
+  Iterable<Map<String, dynamic>> imported,
+) {
+  Map<String, dynamic> asMap(dynamic value) => value is Map
+      ? value.map((key, value) => MapEntry(key.toString(), value))
+      : <String, dynamic>{};
+
+  final youtubeSongs = <String, ({String id, Map<String, dynamic> song})>{};
+  for (final month in [months, ...imported].expand((m) => m.values)) {
+    for (final MapEntry(key: id, value: song) in asMap(
+      asMap(month)['songs'],
+    ).entries) {
+      if (id.startsWith('n:')) continue;
+      final map = asMap(song);
+      youtubeSongs.putIfAbsent(
+        listeningMatchKey(
+          map['title']?.toString() ?? '',
+          map['artist']?.toString() ?? '',
+        ),
+        () => (id: id, song: map),
+      );
+    }
+  }
+
+  Map<String, dynamic> copyMonth(dynamic month) => <String, dynamic>{
+    'totalSeconds': _readInt(asMap(month)['totalSeconds']),
+    'songs': <String, dynamic>{
+      for (final song in asMap(asMap(month)['songs']).entries)
+        song.key: Map<String, dynamic>.from(asMap(song.value)),
+    },
+  };
+
+  final combined = <String, Map<String, dynamic>>{
+    for (final entry in months.entries) entry.key: copyMonth(entry.value),
+  };
+  for (final source in imported) {
+    for (final MapEntry(key: monthKey, value: month) in source.entries) {
+      final target = combined.putIfAbsent(monthKey, () => copyMonth(null));
+      target['totalSeconds'] =
+          _readInt(target['totalSeconds']) +
+          _readInt(asMap(month)['totalSeconds']);
+      final songs = target['songs'] as Map<String, dynamic>;
+      for (final MapEntry(key: id, value: raw) in asMap(
+        asMap(month)['songs'],
+      ).entries) {
+        final song = asMap(raw);
+        final youtube = id.startsWith('n:')
+            ? youtubeSongs[id.substring(2)]
+            : null;
+        final key = youtube?.id ?? id;
+        final existing = songs[key];
+        if (existing is! Map<String, dynamic>) {
+          // Keep the YouTube song's id and artwork.
+          songs[key] = {
+            ...song,
+            ...?youtube?.song,
+            'seconds': song['seconds'],
+            'playCount': song['playCount'],
+            'listeningCount': song['playCount'],
+            'lastPlayed': song['lastPlayed'],
+          };
+          continue;
+        }
+        existing['seconds'] =
+            _readInt(existing['seconds']) + _readInt(song['seconds']);
+        existing['playCount'] =
+            _readInt(existing['playCount']) + _readInt(song['playCount']);
+        existing['listeningCount'] = existing['playCount'];
+      }
+    }
+  }
+  return combined;
 }
 
 int _readInt(dynamic value) =>
