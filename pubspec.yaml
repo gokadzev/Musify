@@ -43,6 +43,7 @@ dependencies:
   material_ui: ^1.13.0
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_audio: ^1.0.9
+  open_filex: ^4.7.0
   path: ^1.9.1
   path_provider: ^2.1.6
   receive_sharing_intent:

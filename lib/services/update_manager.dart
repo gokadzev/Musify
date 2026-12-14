@@ -30,16 +30,23 @@ import 'package:musify/constants/version.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/io_service.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/platform_utils.dart';
 import 'package:musify/utilities/url_launcher.dart';
 import 'package:musify/widgets/auto_format_text.dart';
+import 'package:open_filex/open_filex.dart';
 
 const String checkUrl =
     'https://raw.githubusercontent.com/gokadzev/Musify/update/check.json';
 const String releasesUrl =
     'https://api.github.com/repos/gokadzev/Musify/releases/latest';
+
+// Releases of this fork are used for the automatic in-app update.
+const String forkReleasesUrl =
+    'https://api.github.com/repos/businessacc1/Musify/releases/latest';
 
 Future<void> checkAppUpdates() async {
   try {
@@ -266,6 +273,99 @@ Future<String> getDownloadUrl(Map<String, dynamic> map) async {
       : 'Musify.apk';
 
   return 'https://github.com/gokadzev/Musify/releases/download/$version/$filename';
+}
+
+String _normalizeVersion(String raw) => raw
+    .trim()
+    .replaceFirst(RegExp('^[vV]'), '')
+    .replaceAll(RegExp('[^0-9.]'), '');
+
+/// Checks the fork's GitHub releases for a newer APK and, if one exists,
+/// downloads it and hands it to Android's package installer automatically.
+///
+/// This is a normal in-place APK update: the app is never uninstalled and
+/// no "clear data" flow is used, so all app data (Hive boxes incl.
+/// playlists, SharedPreferences) stays untouched.
+Future<void> autoUpdateCheckAndInstall() async {
+  if (!isAndroidPlatform) return;
+
+  try {
+    final response = await http.get(Uri.parse(forkReleasesUrl));
+    if (response.statusCode != 200) {
+      logger.log(
+        'Fetch fork releases call returned status code ${response.statusCode}',
+      );
+      return;
+    }
+
+    final release = json.decode(response.body) as Map<String, dynamic>;
+    final latestVersion = _normalizeVersion(
+      (release['tag_name'] ?? release['name'] ?? '').toString(),
+    );
+    if (latestVersion.isEmpty ||
+        !isLatestVersionHigher(appVersion, latestVersion)) {
+      return;
+    }
+
+    final assets =
+        (release['assets'] as List? ?? const []).cast<Map<String, dynamic>>();
+    final arch = await getCPUArchitecture();
+    Map<String, dynamic>? asset;
+    for (final a in assets) {
+      final name = (a['name'] ?? '').toString();
+      if (!name.toLowerCase().endsWith('.apk')) continue;
+      if (arch == 'aarch64' && name.contains('arm64')) {
+        asset = a;
+        break;
+      }
+      asset ??= a;
+    }
+    final downloadUrl = asset != null
+        ? asset['browser_download_url']?.toString()
+        : null;
+    if (downloadUrl == null) return;
+
+    final context = NavigationManager().context;
+    final l10n = context.l10n;
+    if (l10n != null) {
+      showToast(context, l10n.autoUpdateDownloading);
+    }
+
+    final file = File('$applicationDirPath/musify_update_$latestVersion.apk');
+    final client = http.Client();
+    try {
+      final request = await client.send(
+        http.Request('GET', Uri.parse(downloadUrl)),
+      );
+      if (request.statusCode != 200) {
+        throw Exception(
+          'APK download returned status code ${request.statusCode}',
+        );
+      }
+      final sink = file.openWrite();
+      await request.stream.pipe(sink);
+    } finally {
+      client.close();
+    }
+
+    // Opens the system package installer for an in-place update; app data
+    // (playlists, settings) is preserved by Android.
+    await OpenFilex.open(file.path);
+    if (l10n != null) {
+      showToast(context, l10n.autoUpdateReady);
+    }
+  } catch (e, stackTrace) {
+    logger.log('Auto update failed', error: e, stackTrace: stackTrace);
+    final context = NavigationManager().context;
+    final l10n = context.l10n;
+    if (l10n != null) {
+      showToast(
+        context,
+        l10n.autoUpdateFailed,
+        icon: FluentIcons.error_circle_24_regular,
+      );
+    }
+  }
 }
 
 /// Fetch only the announcement URL from the `check.json` file and set the

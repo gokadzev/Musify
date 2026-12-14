@@ -184,28 +184,18 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
     }
 
     if (!isFdroidBuild) {
-      if (shouldWeCheckUpdates.value == true) {
-        if (!isUpdateChecked && kReleaseMode) {
-          SchedulerBinding.instance.addPostFrameCallback((_) {
-            if (!offlineMode.value) {
-              checkAppUpdates();
-            }
-            isUpdateChecked = true;
-          });
-        }
-      } else {
-        if (shouldWeCheckUpdates.value == null) {
-          // show dialog that asks user if they want to enable update checks
-          SchedulerBinding.instance.addPostFrameCallback((_) {
-            showUpdateCheckDialog(NavigationManager().context);
-          });
-        } else {
-          SchedulerBinding.instance.addPostFrameCallback((_) async {
-            if (!offlineMode.value) {
-              await fetchAnnouncementOnly();
-            }
-          });
-        }
+      // Automatic update: check the fork's GitHub releases on startup and
+      // download + install a newer APK automatically (app data is kept).
+      if (!isUpdateChecked &&
+          kReleaseMode &&
+          isAndroidPlatform &&
+          shouldWeCheckUpdates.value == true) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!offlineMode.value) {
+            autoUpdateCheckAndInstall();
+          }
+          isUpdateChecked = true;
+        });
       }
     }
   }
