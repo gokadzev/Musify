@@ -29,6 +29,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/crossfade.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlist_sharing.dart';
@@ -346,6 +347,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 List<Map>.from(songs.whereType<Map>()),
                 replace: true,
                 shuffle: true,
+                gaplessGroup: albumGaplessGroup(_playlist),
               );
             },
           ),

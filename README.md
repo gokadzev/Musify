@@ -40,6 +40,7 @@ No ads <br/>
 No subscriptions <br/>
 Built-in updater <br/>
 Built-in equalizer with presets <br/>
+Music blending (crossfade) with gapless albums <br/>
 21 supported languages <br/>
 Material UI & accent colors & dynamic colors (Android 12+) <br/>
 
