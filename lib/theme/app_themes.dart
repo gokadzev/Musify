@@ -105,22 +105,23 @@ ThemeData getAppTheme(ColorScheme colorScheme) {
     cardTheme: base.cardTheme.copyWith(
       elevation: 0,
       color: cardBgColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     appBarTheme: base.appBarTheme.copyWith(
       backgroundColor: bgColor,
       foregroundColor: effectiveColorScheme.primary,
       elevation: 0,
       scrolledUnderElevation: 0,
-      centerTitle: true,
+      centerTitle: false,
+      titleSpacing: 20,
       titleTextStyle: TextStyle(
-        fontSize: 30,
+        fontSize: 26,
         fontFamily: 'paytoneOne',
-        fontWeight: FontWeight.w500,
-        color: effectiveColorScheme.primary,
-        letterSpacing: -0.5,
+        fontWeight: FontWeight.w400,
+        color: effectiveColorScheme.onSurface,
+        letterSpacing: -0.3,
       ),
-      toolbarHeight: 64,
+      toolbarHeight: 60,
       iconTheme: IconThemeData(
         color: effectiveColorScheme.onSurfaceVariant,
         size: 24,
@@ -131,13 +132,13 @@ ThemeData getAppTheme(ColorScheme colorScheme) {
       ),
     ),
     listTileTheme: base.listTileTheme.copyWith(
-      textColor: effectiveColorScheme.primary,
-      iconColor: effectiveColorScheme.primary,
+      textColor: effectiveColorScheme.onSurface,
+      iconColor: effectiveColorScheme.onSurfaceVariant,
     ),
     sliderTheme: base.sliderTheme.copyWith(
       year2023: false,
-      trackHeight: 12,
-      thumbSize: WidgetStateProperty.all(const Size(6, 30)),
+      trackHeight: 6,
+      thumbSize: WidgetStateProperty.all(const Size(4, 22)),
     ),
     bottomSheetTheme: base.bottomSheetTheme.copyWith(
       backgroundColor: isLight
@@ -167,12 +168,12 @@ ThemeData getAppTheme(ColorScheme colorScheme) {
     navigationBarTheme: base.navigationBarTheme.copyWith(
       backgroundColor: bgColor,
       elevation: 0,
-      height: 70,
-      indicatorColor: effectiveColorScheme.primaryContainer,
+      height: 66,
+      indicatorColor: effectiveColorScheme.secondaryContainer,
       iconTheme: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
           return IconThemeData(
-            color: effectiveColorScheme.onPrimaryContainer,
+            color: effectiveColorScheme.onSecondaryContainer,
             size: 24,
           );
         }
@@ -199,9 +200,9 @@ ThemeData getAppTheme(ColorScheme colorScheme) {
     navigationRailTheme: base.navigationRailTheme.copyWith(
       backgroundColor: bgColor,
       elevation: 0,
-      indicatorColor: effectiveColorScheme.primaryContainer,
+      indicatorColor: effectiveColorScheme.secondaryContainer,
       selectedIconTheme: IconThemeData(
-        color: effectiveColorScheme.onPrimaryContainer,
+        color: effectiveColorScheme.onSecondaryContainer,
         size: 24,
       ),
       unselectedIconTheme: IconThemeData(

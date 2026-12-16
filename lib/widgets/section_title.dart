@@ -26,6 +26,9 @@ class SectionTitle extends StatelessWidget {
   const SectionTitle(this.title, this.primaryColor, {super.key, this.icon});
   final Color primaryColor;
   final String title;
+
+  /// Kept so existing call sites compile. Section titles are intentionally
+  /// text-only now: a leading icon on every heading added noise, not meaning.
   final IconData? icon;
 
   @override
@@ -33,27 +36,17 @@ class SectionTitle extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 20, color: colorScheme.primary),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: MarqueeWidget(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: colorScheme.onSurface,
-                  fontSize:
-                      Theme.of(context).textTheme.titleMedium?.fontSize ?? 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+      padding: const EdgeInsets.fromLTRB(4, 22, 4, 12),
+      child: MarqueeWidget(
+        child: Text(
+          title,
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
           ),
-        ],
+        ),
       ),
     );
   }
