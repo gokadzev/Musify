@@ -72,6 +72,8 @@ flutter:
     - assets/licenses/
     - assets/icons/musify_icon.png
     - assets/icons/ic_launcher.png
+    - assets/images/mu_hero_light.png
+    - assets/images/mu_hero_dark.png
 
   fonts:
     - family: paytoneOne

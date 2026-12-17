@@ -442,145 +442,146 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  String _greetingLabel(BuildContext context) {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
+
   Widget _buildMusicUniverseHero(BuildContext context) {
     if (interfaceStyleNotifier.value != InterfaceStyle.musicUniverse) {
       return const SizedBox.shrink();
     }
     final tokens = MusicUniverseTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final heroAsset = isLight
+        ? 'assets/images/mu_hero_light.png'
+        : 'assets/images/mu_hero_dark.png';
+
     return Column(
       children: [
         AsyncLoader<List<dynamic>>(
           future: _suggestedPlaylistsFuture,
           builder: (context, playlists) {
-            if (playlists.isEmpty) return const SizedBox.shrink();
-            final featured = playlists.first;
-            final title = featured['title']?.toString() ?? '';
-            final ytid = featured['ytid']?.toString() ?? '';
-            final imageUrl =
-                (featured['highResImage'] ?? featured['image'])?.toString() ??
-                '';
-            if (title.isEmpty || ytid.isEmpty) return const SizedBox.shrink();
+            final featured = playlists.isNotEmpty ? playlists.first : null;
+            final title = featured?['title']?.toString() ?? '';
+            final ytid = featured?['ytid']?.toString() ?? '';
 
-            final radius = BorderRadius.circular(22);
+            final radius = BorderRadius.circular(24);
             return Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 14),
               child: Material(
                 color: Colors.transparent,
                 borderRadius: radius,
                 child: InkWell(
-                  onTap: () => context.push('/home/playlist/$ytid'),
+                  onTap: ytid.isEmpty
+                      ? null
+                      : () => context.push('/home/playlist/$ytid'),
                   borderRadius: radius,
                   child: ClipRRect(
                     borderRadius: radius,
                     child: SizedBox(
-                      height: 172,
+                      height: 186,
                       width: double.infinity,
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (imageUrl.isNotEmpty)
-                            CachedNetworkImage(
-                              imageUrl: imageUrl,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      tokens.heroGradientStart,
-                                      tokens.heroGradientEnd,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    tokens.heroGradientStart,
-                                    tokens.heroGradientEnd,
-                                  ],
-                                ),
-                              ),
-                            ),
+                          Image.asset(
+                            heroAsset,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.centerRight,
+                          ),
                           DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  const Color(0xFF1A0F2E)
-                                      .withValues(alpha: 0.25),
-                                  const Color(0xFF140B24)
-                                      .withValues(alpha: 0.82),
-                                ],
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                stops: const [0.0, 0.58, 1.0],
+                                colors: isLight
+                                    ? [
+                                        const Color(0xFFFAF3FA)
+                                            .withValues(alpha: 0.92),
+                                        const Color(0xFFFAF3FA)
+                                            .withValues(alpha: 0.55),
+                                        Colors.transparent,
+                                      ]
+                                    : [
+                                        const Color(0xFF100C24)
+                                            .withValues(alpha: 0.90),
+                                        const Color(0xFF140E2E)
+                                            .withValues(alpha: 0.50),
+                                        Colors.transparent,
+                                      ],
                               ),
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(18),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Expanded(
                                   child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        context.l10n!.suggestedPlaylists,
-                                        style: const TextStyle(
-                                          color: Color(0xFFE9D5FF),
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 21,
+                                        _greetingLabel(context),
+                                        style: TextStyle(
+                                          color: tokens.textPrimary,
+                                          fontSize: 22,
                                           fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.4,
+                                          letterSpacing: -0.5,
                                         ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
+                                      const SizedBox(height: 6),
+                                      if (title.isNotEmpty)
+                                        Text(
+                                          title,
+                                          style: TextStyle(
+                                            color: tokens.textSecondary,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        tokens.accentGradientStart,
-                                        tokens.accentGradientEnd,
+                                if (ytid.isNotEmpty) ...[
+                                  const SizedBox(width: 12),
+                                  Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          tokens.accentGradientStart,
+                                          tokens.accentGradientEnd,
+                                        ],
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: tokens.primaryAccent
+                                              .withValues(alpha: 0.45),
+                                          blurRadius: 14,
+                                          offset: const Offset(0, 4),
+                                        ),
                                       ],
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: tokens.primaryAccent
-                                            .withValues(alpha: 0.45),
-                                        blurRadius: 14,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
+                                    child: const Icon(
+                                      FluentIcons.play_24_filled,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    FluentIcons.play_24_filled,
-                                    color: Colors.white,
-                                    size: 22,
-                                  ),
-                                ),
+                                ],
                               ],
                             ),
                           ),

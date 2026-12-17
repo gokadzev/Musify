@@ -211,6 +211,36 @@ ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
       color: tokens.divider,
       thickness: 1,
     ),
+    dialogTheme: base.dialogTheme.copyWith(
+      backgroundColor: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.cardRadius + 4),
+        side: BorderSide(color: tokens.cardBorder),
+      ),
+    ),
+    popupMenuTheme: base.popupMenuTheme.copyWith(
+      color: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: tokens.cardBorder),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: tokens.surfaceElevated,
+      closeIconColor: tokens.textPrimary,
+      contentTextStyle: TextStyle(
+        fontFamily: 'PlusJakartaSans',
+        color: tokens.textPrimary,
+        fontWeight: FontWeight.w500,
+      ),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: tokens.cardBorder),
+      ),
+      elevation: 0,
+      actionTextColor: tokens.primaryAccent,
+    ),
   );
 }
 
