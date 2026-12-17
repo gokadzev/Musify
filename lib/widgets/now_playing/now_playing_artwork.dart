@@ -20,11 +20,13 @@
  */
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
+import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
@@ -77,44 +79,11 @@ class NowPlayingArtwork extends StatelessWidget {
           !isLocalSongId(metadata.extras?['ytid']),
       controller: lyricsController,
       frontWidget: isMusicUniverse
-          ? Container(
-              width: imageSize,
-              height: imageSize,
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    muTokens!.accentGradientStart,
-                    muTokens.accentGradientEnd,
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: muTokens.primaryAccent.withValues(alpha: 0.35),
-                    blurRadius: 36,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFF141122),
-                ),
-                child: ClipOval(
-                  child: SongArtworkWidget(
-                    metadata: metadata,
-                    size: imageSize - 28,
-                    errorWidgetIconSize: size.width / 8,
-                    borderRadius: imageSize,
-                  ),
-                ),
-              ),
+          ? _RadialAudioArtwork(
+              size: imageSize,
+              metadata: metadata,
+              tokens: muTokens!,
+              fallbackIconSize: size.width / 8,
             )
           : DecoratedBox(
               decoration: BoxDecoration(
@@ -368,4 +337,193 @@ class _AudioQualityBadgeState extends State<_AudioQualityBadge> {
       },
     );
   }
+}
+
+class _RadialAudioArtwork extends StatefulWidget {
+  const _RadialAudioArtwork({
+    required this.size,
+    required this.metadata,
+    required this.tokens,
+    required this.fallbackIconSize,
+  });
+
+  final double size;
+  final MediaItem metadata;
+  final MusicUniverseTokens tokens;
+  final double fallbackIconSize;
+
+  @override
+  State<_RadialAudioArtwork> createState() => _RadialAudioArtworkState();
+}
+
+class _RadialAudioArtworkState extends State<_RadialAudioArtwork>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  );
+
+  StreamSubscription<bool>? _playingSub;
+  bool _isPlaying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _isPlaying = audioHandler.playbackState.value.playing;
+    _syncAnimation();
+    _playingSub = audioHandler.playbackState
+        .map((s) => s.playing)
+        .distinct()
+        .listen((playing) {
+          if (!mounted) return;
+          _isPlaying = playing;
+          _syncAnimation();
+        });
+  }
+
+  void _syncAnimation() {
+    final reduceMotion =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures
+            .disableAnimations;
+    if (_isPlaying && !reduceMotion) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_playingSub?.cancel());
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final innerSize = widget.size - 32;
+    return SizedBox(
+      width: widget.size,
+      height: widget.size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              return CustomPaint(
+                size: Size.square(widget.size),
+                painter: _RadialBarsPainter(
+                  phase: _controller.value * math.pi * 2,
+                  isPlaying: _isPlaying,
+                  startColor: widget.tokens.accentGradientStart,
+                  endColor: widget.tokens.accentGradientEnd,
+                ),
+              );
+            },
+          ),
+          Container(
+            width: innerSize,
+            height: innerSize,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  widget.tokens.accentGradientStart,
+                  widget.tokens.accentGradientEnd,
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.tokens.primaryAccent.withValues(alpha: 0.35),
+                  blurRadius: 30,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF141122),
+              ),
+              child: ClipOval(
+                child: SongArtworkWidget(
+                  metadata: widget.metadata,
+                  size: innerSize - 22,
+                  errorWidgetIconSize: widget.fallbackIconSize,
+                  borderRadius: innerSize,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RadialBarsPainter extends CustomPainter {
+  const _RadialBarsPainter({
+    required this.phase,
+    required this.isPlaying,
+    required this.startColor,
+    required this.endColor,
+  });
+
+  final double phase;
+  final bool isPlaying;
+  final Color startColor;
+  final Color endColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const barCount = 52;
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseRadius = (size.width - 30) / 2;
+
+    final paint = Paint()
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < barCount; i++) {
+      final t = i / barCount;
+      final angle = t * math.pi * 2 - math.pi / 2;
+
+      final wave = isPlaying
+          ? (0.45 +
+                0.35 * math.sin(phase * 2 + i * 0.45) +
+                0.20 * math.cos(phase * 3 - i * 0.7))
+          : 0.25;
+      final barLen = 4.0 + wave.clamp(0.1, 1.0) * 12.0;
+
+      final colorT = (math.sin(t * math.pi * 2 + phase) + 1) / 2;
+      paint.color = Color.lerp(startColor, endColor, colorT)!
+          .withValues(alpha: isPlaying ? 0.9 : 0.45);
+
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      final p1 = Offset(
+        center.dx + cosA * baseRadius,
+        center.dy + sinA * baseRadius,
+      );
+      final p2 = Offset(
+        center.dx + cosA * (baseRadius + barLen),
+        center.dy + sinA * (baseRadius + barLen),
+      );
+      canvas.drawLine(p1, p2, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RadialBarsPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.isPlaying != isPlaying ||
+      oldDelegate.startColor != startColor ||
+      oldDelegate.endColor != endColor;
 }

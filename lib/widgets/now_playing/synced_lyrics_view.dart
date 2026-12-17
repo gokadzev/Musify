@@ -26,6 +26,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 
 /// Shows time-synced lyrics: the current line is highlighted and kept in view,
 /// tapping a line seeks to it, and the timing can be nudged with +/- buttons
@@ -196,23 +199,57 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
 
   Widget _buildLine(int index, LyricLine line, Color baseColor) {
     final isActive = index == _activeIndex;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+
+    final textWidget = AnimatedDefaultTextStyle(
+      duration: const Duration(milliseconds: 220),
+      style: TextStyle(
+        fontFamily: isMusicUniverse ? 'PlusJakartaSans' : null,
+        fontSize: isActive && isMusicUniverse ? 21 : 20,
+        height: 1.4,
+        fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
+        color: isMusicUniverse
+            ? (isActive
+                  ? muTokens!.textPrimary
+                  : muTokens!.textSecondary.withValues(alpha: 0.65))
+            : baseColor.withValues(alpha: isActive ? 1 : 0.45),
+      ),
+      textAlign: TextAlign.center,
+      child: Text(line.text.isEmpty ? '♪' : line.text),
+    );
+
     return GestureDetector(
       key: _lineKeys[index],
       behavior: HitTestBehavior.opaque,
       onTap: () => _seekToLine(line),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 200),
-          style: TextStyle(
-            fontSize: 20,
-            height: 1.4,
-            fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-            color: baseColor.withValues(alpha: isActive ? 1 : 0.45),
-          ),
-          textAlign: TextAlign.center,
-          child: Text(line.text.isEmpty ? '♪' : line.text),
-        ),
+        child: isMusicUniverse
+            ? AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                padding: isActive
+                    ? const EdgeInsets.symmetric(horizontal: 18, vertical: 10)
+                    : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: isActive
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        gradient: LinearGradient(
+                          colors: [
+                            muTokens!.heroGradientStart,
+                            muTokens.heroGradientEnd,
+                          ],
+                        ),
+                        border: Border.all(
+                          color: muTokens.primaryAccent.withValues(alpha: 0.4),
+                        ),
+                      )
+                    : null,
+                child: textWidget,
+              )
+            : textWidget,
       ),
     );
   }
