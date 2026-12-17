@@ -740,9 +740,9 @@ class _SearchPageState extends State<SearchPage> {
               final title = normalizeArtistDisplayTitle(
                 artist['title']?.toString() ?? context.l10n!.artist,
               );
-              final image = normalizeArtistThumbnailUrl(
-                artist['image']?.toString(),
-              );
+              final image =
+                  normalizeArtistThumbnailUrl(artist['image']?.toString()) ??
+                  '';
               return InkWell(
                 borderRadius: BorderRadius.circular(18),
                 onTap: artistId.isEmpty
