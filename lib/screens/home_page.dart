@@ -140,6 +140,7 @@ class _HomePageState extends State<HomePage> {
                 );
               },
             ),
+            _buildMusicUniverseHero(context),
             _buildSuggestedPlaylists(playlistHeight),
             _buildSuggestedPlaylists(playlistHeight, showOnlyLiked: true),
             _buildCurrentMonthRecapSection(),
@@ -374,6 +375,87 @@ class _HomePageState extends State<HomePage> {
       title: context.l10n!.recommendedForYou,
       songs: data,
       listKeyPrefix: 'home_recommended',
+    );
+  }
+
+  Widget _buildMusicUniverseHero(BuildContext context) {
+    if (interfaceStyleNotifier.value != InterfaceStyle.musicUniverse) {
+      return const SizedBox.shrink();
+    }
+    final tokens = MusicUniverseTokens.of(context);
+    return AsyncLoader<List<dynamic>>(
+      future: _suggestedPlaylistsFuture,
+      builder: (context, playlists) {
+        if (playlists.isEmpty) return const SizedBox.shrink();
+        final featured = playlists.first;
+        final title = featured['title']?.toString() ?? '';
+        final ytid = featured['ytid']?.toString() ?? '';
+        if (title.isEmpty || ytid.isEmpty) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 10),
+          child: MuSurfaceCard(
+            useHeroGradient: true,
+            padding: const EdgeInsets.all(14),
+            onTap: () => context.push('/home/playlist/$ytid'),
+            child: Row(
+              children: [
+                PlaylistCube(featured, size: 84),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.l10n!.suggestedPlaylists,
+                        style: TextStyle(
+                          color: tokens.primaryAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        tokens.accentGradientStart,
+                        tokens.accentGradientEnd,
+                      ],
+                    ),
+                  ),
+                  child: const Icon(
+                    FluentIcons.play_24_filled,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

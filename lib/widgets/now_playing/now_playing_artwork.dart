@@ -29,6 +29,8 @@ import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/now_playing/synced_lyrics_view.dart';
@@ -63,6 +65,9 @@ class NowPlayingArtwork extends StatelessWidget {
         : screenWidth * 0.65;
 
     const borderRadius = 24.0;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return FlipCard(
       rotateSide: RotateSide.right,
@@ -74,10 +79,15 @@ class NowPlayingArtwork extends StatelessWidget {
       frontWidget: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(borderRadius),
+          border: isMusicUniverse
+              ? Border.all(color: muTokens!.cardBorder, width: 1.5)
+              : null,
           boxShadow: [
             BoxShadow(
-              color: colorScheme.shadow.withValues(alpha: 0.15),
-              blurRadius: 24,
+              color: isMusicUniverse
+                  ? muTokens!.primaryAccent.withValues(alpha: 0.28)
+                  : colorScheme.shadow.withValues(alpha: 0.15),
+              blurRadius: isMusicUniverse ? 32 : 24,
               offset: const Offset(0, 8),
               spreadRadius: 2,
             ),

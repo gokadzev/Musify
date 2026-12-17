@@ -34,6 +34,8 @@ import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
@@ -432,10 +434,23 @@ class _SongBarState extends State<SongBar> {
     final plays = widget.showPlayTime
         ? _listeningCountLabel()
         : widget.playCount;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
-    return Material(
-      color: widget.backgroundColor ?? colorScheme.surfaceContainerLow,
-      borderRadius: widget.borderRadius,
+    final tile = Material(
+      color:
+          widget.backgroundColor ??
+          (isMusicUniverse
+              ? muTokens!.cardSurface
+              : colorScheme.surfaceContainerLow),
+      shape: isMusicUniverse
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: muTokens!.cardBorder),
+            )
+          : null,
+      borderRadius: isMusicUniverse ? null : widget.borderRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _handleSongTap,
@@ -506,6 +521,12 @@ class _SongBarState extends State<SongBar> {
           ),
         ),
       ),
+    );
+
+    if (!isMusicUniverse) return tile;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: tile,
     );
   }
 
