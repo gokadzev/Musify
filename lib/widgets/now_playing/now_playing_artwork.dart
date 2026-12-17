@@ -27,6 +27,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/models/position_data.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
@@ -68,6 +69,8 @@ class NowPlayingArtwork extends StatelessWidget {
 
     const borderRadius = 24.0;
     final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return FlipCard(
@@ -77,14 +80,21 @@ class NowPlayingArtwork extends StatelessWidget {
           !(metadata.extras?['isLive'] ?? false) &&
           !isLocalSongId(metadata.extras?['ytid']),
       controller: lyricsController,
-      frontWidget: isMusicUniverse
-          ? _RadialAudioArtwork(
+      frontWidget: isGoldenHour
+          ? _GoldenHourVinylDisc(
               size: imageSize,
               metadata: metadata,
               tokens: muTokens!,
               fallbackIconSize: size.width / 8,
             )
-          : DecoratedBox(
+          : (isMusicUniverse
+                ? _RadialAudioArtwork(
+                    size: imageSize,
+                    metadata: metadata,
+                    tokens: muTokens!,
+                    fallbackIconSize: size.width / 8,
+                  )
+                : DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(borderRadius),
                 boxShadow: [
@@ -114,7 +124,7 @@ class NowPlayingArtwork extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
+            )),
       backWidget: Container(
         width: imageSize,
         height: imageSize,
@@ -523,6 +533,143 @@ class _RadialBarsPainter extends CustomPainter {
   bool shouldRepaint(_RadialBarsPainter oldDelegate) =>
       oldDelegate.phase != phase ||
       oldDelegate.isPlaying != isPlaying ||
+      oldDelegate.startColor != startColor ||
+      oldDelegate.endColor != endColor;
+}
+
+class _GoldenHourVinylDisc extends StatelessWidget {
+  const _GoldenHourVinylDisc({
+    required this.size,
+    required this.metadata,
+    required this.tokens,
+    required this.fallbackIconSize,
+  });
+
+  final double size;
+  final MediaItem metadata;
+  final MusicUniverseTokens tokens;
+  final double fallbackIconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final innerSize = size - 24;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: StreamBuilder<PositionData>(
+        stream: audioHandler.positionDataStream,
+        initialData: audioHandler.currentPositionData,
+        builder: (context, snapshot) {
+          final pos = snapshot.data ?? audioHandler.currentPositionData;
+          final totalSec = pos.duration.inMilliseconds;
+          final progress = totalSec > 0
+              ? (pos.position.inMilliseconds / totalSec).clamp(0.0, 1.0)
+              : 0.0;
+
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: Size.square(size),
+                painter: _CircularProgressRingPainter(
+                  progress: progress,
+                  trackColor: tokens.cardBorder,
+                  startColor: tokens.accentGradientStart,
+                  endColor: tokens.accentGradientEnd,
+                  dotColor: tokens.textPrimary,
+                ),
+              ),
+              Container(
+                width: innerSize,
+                height: innerSize,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF102024),
+                  boxShadow: [
+                    BoxShadow(
+                      color: tokens.primaryAccent.withValues(alpha: 0.25),
+                      blurRadius: 28,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: ClipOval(
+                  child: SongArtworkWidget(
+                    metadata: metadata,
+                    size: innerSize - 12,
+                    errorWidgetIconSize: fallbackIconSize,
+                    borderRadius: innerSize,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CircularProgressRingPainter extends CustomPainter {
+  const _CircularProgressRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.startColor,
+    required this.endColor,
+    required this.dotColor,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color startColor;
+  final Color endColor;
+  final Color dotColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 10) / 2;
+    const startAngle = -math.pi / 2;
+
+    final trackPaint = Paint()
+      ..color = trackColor.withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final sweep = (progress.clamp(0.0, 1.0)) * math.pi * 2;
+    if (sweep > 0.01) {
+      final rect = Rect.fromCircle(center: center, radius: radius);
+      final arcPaint = Paint()
+        ..shader = SweepGradient(
+          startAngle: startAngle,
+          endAngle: startAngle + math.pi * 2,
+          colors: [startColor, endColor, startColor],
+        ).createShader(rect)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 4.0;
+      canvas.drawArc(rect, startAngle, sweep, false, arcPaint);
+
+      final tipAngle = startAngle + sweep;
+      final tip = Offset(
+        center.dx + math.cos(tipAngle) * radius,
+        center.dy + math.sin(tipAngle) * radius,
+      );
+      canvas.drawCircle(
+        tip,
+        6.5,
+        Paint()..color = startColor.withValues(alpha: 0.45),
+      );
+      canvas.drawCircle(tip, 4.0, Paint()..color = dotColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CircularProgressRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
       oldDelegate.startColor != startColor ||
       oldDelegate.endColor != endColor;
 }

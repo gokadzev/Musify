@@ -334,6 +334,35 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
     required VoidCallback onPressed,
     String? tooltip,
   }) {
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    if (isGoldenHour && tooltip != null) {
+      final tokens = MusicUniverseTokens.of(context);
+      return InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: tokens.textPrimary, size: size * 0.92),
+              const SizedBox(height: 3),
+              Text(
+                tooltip,
+                style: TextStyle(
+                  color: tokens.textSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return IconButton(
       icon: Icon(icon, color: colorScheme.onSurfaceVariant),
       iconSize: size,
