@@ -534,5 +534,6 @@
   "interfaceStyle": "Interface style",
   "interfaceStyleDescription": "Choose between the original Musify look and Music Universe",
   "interfaceStyleOriginal": "Original",
-  "interfaceStyleMusicUniverse": "Music Universe"
+  "interfaceStyleMusicUniverse": "Music Universe",
+  "all": "All"
 }
