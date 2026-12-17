@@ -21,7 +21,7 @@
 
 /// Presentation preset for Musify's UI.
 ///
-/// Kept independent from [ThemeMode] (System / Light / Dark) so users can mix
+/// Kept independent from ThemeMode (System / Light / Dark) so users can mix
 /// either interface style with any brightness preference.
 enum InterfaceStyle {
   original('original'),

@@ -741,14 +741,14 @@ class _LibraryPageState extends State<LibraryPage> {
           icon: FluentIcons.history_24_filled,
           accent: tokens.primaryAccent,
           route: '/library/userSongs/recents',
-          count: userRecentlyPlayed.length,
+          count: userRecentlyPlayed.value.length,
         ),
         (
           title: context.l10n!.likedSongs,
           icon: FluentIcons.heart_24_filled,
           accent: tokens.secondaryAccent,
           route: '/library/userSongs/liked',
-          count: userLikedSongsList.length,
+          count: userLikedSongsList.value.length,
         ),
         (
           title: context.l10n!.offlineSongs,
