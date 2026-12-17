@@ -28,6 +28,8 @@ import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/flutter_bottom_sheet.dart'
     show closeCurrentBottomSheet;
 import 'package:musify/widgets/mini_player.dart';
@@ -80,27 +82,60 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
             builder: (context, constraints) {
               final isLargeScreen = MediaQuery.of(context).size.width >= 600;
               final items = _getNavigationItems(isOfflineMode);
+              final isMusicUniverse =
+                  interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+              final muTokens = isMusicUniverse
+                  ? MusicUniverseTokens.of(context)
+                  : null;
+
+              final rail = NavigationRail(
+                labelType: NavigationRailLabelType.selected,
+                destinations: items
+                    .map(
+                      (item) => NavigationRailDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(item.selectedIcon),
+                        label: Text(item.label),
+                      ),
+                    )
+                    .toList(),
+                selectedIndex: _getCurrentIndex(items, isOfflineMode),
+                onDestinationSelected: (index) => _onTabTapped(index, items),
+              );
+
+              final bottomNav = NavigationBar(
+                selectedIndex: _getCurrentIndex(items, isOfflineMode),
+                labelBehavior: languageSetting == const Locale('en', '')
+                    ? NavigationDestinationLabelBehavior.onlyShowSelected
+                    : NavigationDestinationLabelBehavior.alwaysHide,
+                onDestinationSelected: (index) => _onTabTapped(index, items),
+                destinations: items
+                    .map(
+                      (item) => NavigationDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(item.selectedIcon),
+                        label: item.label,
+                      ),
+                    )
+                    .toList(),
+              );
 
               return Scaffold(
                 body: SafeArea(
                   child: Row(
                     children: [
                       if (isLargeScreen)
-                        NavigationRail(
-                          labelType: NavigationRailLabelType.selected,
-                          destinations: items
-                              .map(
-                                (item) => NavigationRailDestination(
-                                  icon: Icon(item.icon),
-                                  selectedIcon: Icon(item.selectedIcon),
-                                  label: Text(item.label),
+                        isMusicUniverse
+                            ? DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: muTokens!.surface,
+                                  border: Border(
+                                    right: BorderSide(color: muTokens.divider),
+                                  ),
                                 ),
+                                child: rail,
                               )
-                              .toList(),
-                          selectedIndex: _getCurrentIndex(items, isOfflineMode),
-                          onDestinationSelected: (index) =>
-                              _onTabTapped(index, items),
-                        ),
+                            : rail,
                       Expanded(
                         child: StreamBuilder<bool>(
                           initialData: audioHandler.mediaItem.value != null,
@@ -113,6 +148,18 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
                                 : mediaQuery.padding.bottom +
                                       miniPlayerTotalHeight;
 
+                            final contentChild = isMusicUniverse &&
+                                    constraints.maxWidth >= 1000
+                                ? Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 1120,
+                                      ),
+                                      child: widget.child,
+                                    ),
+                                  )
+                                : widget.child;
+
                             return Stack(
                               alignment: Alignment.bottomCenter,
                               children: [
@@ -122,7 +169,7 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
                                       bottom: bottomPadding,
                                     ),
                                   ),
-                                  child: widget.child,
+                                  child: contentChild,
                                 ),
                                 const Padding(
                                   padding: EdgeInsets.symmetric(
@@ -140,24 +187,17 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
                   ),
                 ),
                 bottomNavigationBar: !isLargeScreen
-                    ? NavigationBar(
-                        selectedIndex: _getCurrentIndex(items, isOfflineMode),
-                        labelBehavior: languageSetting == const Locale('en', '')
-                            ? NavigationDestinationLabelBehavior
-                                  .onlyShowSelected
-                            : NavigationDestinationLabelBehavior.alwaysHide,
-                        onDestinationSelected: (index) =>
-                            _onTabTapped(index, items),
-                        destinations: items
-                            .map(
-                              (item) => NavigationDestination(
-                                icon: Icon(item.icon),
-                                selectedIcon: Icon(item.selectedIcon),
-                                label: item.label,
+                    ? (isMusicUniverse
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: muTokens!.surface,
+                                border: Border(
+                                  top: BorderSide(color: muTokens.divider),
+                                ),
                               ),
+                              child: bottomNav,
                             )
-                            .toList(),
-                      )
+                          : bottomNav)
                     : null,
               );
             },

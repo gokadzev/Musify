@@ -30,12 +30,16 @@ import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/widgets/announcement_box.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
+import 'package:musify/widgets/music_universe/mu_section_header.dart';
+import 'package:musify/widgets/music_universe/mu_surface_card.dart';
 import 'package:musify/widgets/playlist_cube.dart';
 import 'package:musify/widgets/recommended_songs_section.dart';
 import 'package:musify/widgets/section_header.dart';
@@ -77,8 +81,37 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final playlistHeight = MediaQuery.sizeOf(context).height * 0.25 / 1.1;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Musify.')),
+      appBar: isMusicUniverse
+          ? AppBar(
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          muTokens!.accentGradientStart,
+                          muTokens.accentGradientEnd,
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('Musify.'),
+                ],
+              ),
+            )
+          : AppBar(title: const Text('Musify.')),
       body: SingleChildScrollView(
         padding: commonSingleChildScrollViewPadding,
         child: Column(
@@ -155,15 +188,20 @@ class _HomePageState extends State<HomePage> {
         : context.l10n!.suggestedPlaylists;
     final itemsNumber = playlists.length.clamp(0, recommendedCubesNumber);
     final isLargeScreen = MediaQuery.of(context).size.width > 480;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
 
     return Column(
       children: [
-        SectionHeader(
-          title: sectionTitle,
-          icon: showOnlyLiked
-              ? FluentIcons.heart_24_filled
-              : FluentIcons.list_24_filled,
-        ),
+        if (isMusicUniverse)
+          MuSectionHeader(title: sectionTitle)
+        else
+          SectionHeader(
+            title: sectionTitle,
+            icon: showOnlyLiked
+                ? FluentIcons.heart_24_filled
+                : FluentIcons.list_24_filled,
+          ),
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: playlistHeight),
           child: isLargeScreen
@@ -240,7 +278,60 @@ class _HomePageState extends State<HomePage> {
           Localizations.localeOf(context),
           currentMonthKey,
         );
+        final isMusicUniverse =
+            interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
         final colorScheme = Theme.of(context).colorScheme;
+
+        final recapContent = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isMusicUniverse)
+              MuSectionHeader(
+                title: context.l10n!.timeMachine,
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+              )
+            else
+              SectionHeader(
+                title: context.l10n!.timeMachine,
+                icon: FluentIcons.data_trending_24_filled,
+              ),
+            ListeningRecapCard(
+              periodLabel: periodLabel,
+              minutes: displayMinutes,
+              songs: previewSongs,
+              onSongTap: (index) => _playRecapSongs(previewSongs, index),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => context.push('/home/timeMachine'),
+                      icon: const Icon(FluentIcons.arrow_right_24_regular),
+                      label: Text(
+                        context.l10n!.listeningStats,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const WrappedButton(),
+          ],
+        );
+
+        if (isMusicUniverse) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: MuSurfaceCard(
+              useHeroGradient: true,
+              padding: const EdgeInsets.all(14),
+              child: recapContent,
+            ),
+          );
+        }
 
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 12),
@@ -257,39 +348,7 @@ class _HomePageState extends State<HomePage> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SectionHeader(
-                  title: context.l10n!.timeMachine,
-                  icon: FluentIcons.data_trending_24_filled,
-                ),
-                ListeningRecapCard(
-                  periodLabel: periodLabel,
-                  minutes: displayMinutes,
-                  songs: previewSongs,
-                  onSongTap: (index) => _playRecapSongs(previewSongs, index),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => context.push('/home/timeMachine'),
-                          icon: const Icon(FluentIcons.arrow_right_24_regular),
-                          label: Text(
-                            context.l10n!.listeningStats,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const WrappedButton(),
-              ],
-            ),
+            child: recapContent,
           ),
         );
       },

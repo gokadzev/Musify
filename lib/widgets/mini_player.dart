@@ -27,6 +27,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/marquee.dart';
 import 'package:musify/widgets/song_artwork.dart';
 import 'package:rxdart/rxdart.dart';
@@ -133,6 +136,9 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final metadata = widget.metadata;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -149,12 +155,20 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
           height: MiniPlayer.playerHeight,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh,
+            color: isMusicUniverse
+                ? muTokens!.surfaceElevated
+                : colorScheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(MiniPlayer._borderRadius),
+            border: isMusicUniverse
+                ? Border.all(color: muTokens!.cardBorder)
+                : null,
             boxShadow: [
               BoxShadow(
-                color: colorScheme.shadow.withValues(alpha: 0.08),
-                blurRadius: 8,
+                color: (isMusicUniverse
+                        ? muTokens!.primaryAccent
+                        : colorScheme.shadow)
+                    .withValues(alpha: isMusicUniverse ? 0.14 : 0.08),
+                blurRadius: isMusicUniverse ? 14 : 8,
                 offset: const Offset(0, 2),
               ),
             ],

@@ -31,6 +31,8 @@ import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/flutter_toast.dart';
@@ -39,6 +41,8 @@ import 'package:musify/utilities/playlist_dialogs.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
+import 'package:musify/widgets/music_universe/mu_section_header.dart';
+import 'package:musify/widgets/music_universe/mu_surface_card.dart';
 import 'package:musify/widgets/playlist_bar.dart';
 import 'package:musify/widgets/section_header.dart';
 
@@ -243,87 +247,140 @@ class _LibraryPageState extends State<LibraryPage> {
     final slivers = <Widget>[];
 
     if (hasLibraryContent) {
+      final isMusicUniverse =
+          interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+
       slivers.add(
         SliverToBoxAdapter(
           child: Column(
             children: [
-              SectionHeader(
-                title: context.l10n!.customPlaylists,
-                icon: FluentIcons.library_24_filled,
-                actionButton: isOffline
-                    ? null
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            onPressed: _showCreateFolderDialog,
-                            icon: Icon(
-                              FluentIcons.folder_add_24_regular,
-                              color: colorScheme.onSurfaceVariant,
+              if (isMusicUniverse)
+                MuSectionHeader(
+                  title: context.l10n!.customPlaylists,
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
+                  trailing: isOffline
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              onPressed: _showCreateFolderDialog,
+                              icon: Icon(
+                                FluentIcons.folder_add_24_regular,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              tooltip: context.l10n!.createFolder,
                             ),
-                            tooltip: context.l10n!.createFolder,
-                          ),
-                          IconButton(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            onPressed: () => showCreatePlaylistDialog(context),
-                            icon: Icon(
-                              FluentIcons.add_24_regular,
-                              color: colorScheme.onSurfaceVariant,
+                            IconButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              onPressed: () =>
+                                  showCreatePlaylistDialog(context),
+                              icon: Icon(
+                                FluentIcons.add_24_regular,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-              ),
-              if (!isOffline) ...[
-                PlaylistBar(
-                  context.l10n!.recentlyPlayed,
-                  onPressed: () =>
-                      NavigationManager.router.go('/library/userSongs/recents'),
-                  cubeIcon: FluentIcons.history_24_regular,
-                  borderRadius: commonCustomBarRadiusFirst,
-                  showBuildActions: false,
+                          ],
+                        ),
+                )
+              else
+                SectionHeader(
+                  title: context.l10n!.customPlaylists,
+                  icon: FluentIcons.library_24_filled,
+                  actionButton: isOffline
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              onPressed: _showCreateFolderDialog,
+                              icon: Icon(
+                                FluentIcons.folder_add_24_regular,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              tooltip: context.l10n!.createFolder,
+                            ),
+                            IconButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              onPressed: () =>
+                                  showCreatePlaylistDialog(context),
+                              icon: Icon(
+                                FluentIcons.add_24_regular,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
-                PlaylistBar(
-                  context.l10n!.likedSongs,
-                  onPressed: () =>
-                      NavigationManager.router.go('/library/userSongs/liked'),
-                  cubeIcon: FluentIcons.heart_24_regular,
-                  showBuildActions: false,
-                ),
-                PlaylistBar(
-                  context.l10n!.offlineSongs,
-                  onPressed: () =>
-                      NavigationManager.router.go('/library/userSongs/offline'),
-                  cubeIcon: FluentIcons.cloud_off_24_regular,
-                  showBuildActions: false,
-                ),
-                PlaylistBar(
-                  context.l10n!.radioStations,
-                  onPressed: () =>
-                      NavigationManager.router.go('/library/radioStations'),
-                  cubeIcon: FluentIcons.sound_source_24_regular,
-                  borderRadius: showLocal || hasCustomPlaylists || hasFolders
-                      ? BorderRadius.zero
-                      : commonCustomBarRadiusLast,
-                  showBuildActions: false,
-                ),
+              if (isMusicUniverse)
+                _buildMusicUniverseQuickGrid(
+                  context,
+                  isOffline: isOffline,
+                  showLocal: showLocal,
+                )
+              else ...[
+                if (!isOffline) ...[
+                  PlaylistBar(
+                    context.l10n!.recentlyPlayed,
+                    onPressed: () => NavigationManager.router.go(
+                      '/library/userSongs/recents',
+                    ),
+                    cubeIcon: FluentIcons.history_24_regular,
+                    borderRadius: commonCustomBarRadiusFirst,
+                    showBuildActions: false,
+                  ),
+                  PlaylistBar(
+                    context.l10n!.likedSongs,
+                    onPressed: () =>
+                        NavigationManager.router.go('/library/userSongs/liked'),
+                    cubeIcon: FluentIcons.heart_24_regular,
+                    showBuildActions: false,
+                  ),
+                  PlaylistBar(
+                    context.l10n!.offlineSongs,
+                    onPressed: () => NavigationManager.router.go(
+                      '/library/userSongs/offline',
+                    ),
+                    cubeIcon: FluentIcons.cloud_off_24_regular,
+                    showBuildActions: false,
+                  ),
+                  PlaylistBar(
+                    context.l10n!.radioStations,
+                    onPressed: () =>
+                        NavigationManager.router.go('/library/radioStations'),
+                    cubeIcon: FluentIcons.sound_source_24_regular,
+                    borderRadius: showLocal || hasCustomPlaylists || hasFolders
+                        ? BorderRadius.zero
+                        : commonCustomBarRadiusLast,
+                    showBuildActions: false,
+                  ),
+                ],
+                if (showLocal)
+                  PlaylistBar(
+                    context.l10n!.localFiles,
+                    onPressed: () =>
+                        NavigationManager.router.go('/library/localFiles'),
+                    cubeIcon: FluentIcons.folder_24_regular,
+                    borderRadius: isOffline
+                        ? (hasCustomPlaylists || hasFolders
+                              ? commonCustomBarRadiusFirst
+                              : commonCustomBarRadius)
+                        : (hasCustomPlaylists || hasFolders
+                              ? BorderRadius.zero
+                              : commonCustomBarRadiusLast),
+                    showBuildActions: false,
+                  ),
               ],
-              if (showLocal)
-                PlaylistBar(
-                  context.l10n!.localFiles,
-                  onPressed: () =>
-                      NavigationManager.router.go('/library/localFiles'),
-                  cubeIcon: FluentIcons.folder_24_regular,
-                  borderRadius: isOffline
-                      ? (hasCustomPlaylists || hasFolders
-                            ? commonCustomBarRadiusFirst
-                            : commonCustomBarRadius)
-                      : (hasCustomPlaylists || hasFolders
-                            ? BorderRadius.zero
-                            : commonCustomBarRadiusLast),
-                  showBuildActions: false,
-                ),
             ],
           ),
         ),
@@ -664,4 +721,120 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     },
   );
+
+  Widget _buildMusicUniverseQuickGrid(
+    BuildContext context, {
+    required bool isOffline,
+    required bool showLocal,
+  }) {
+    final tokens = MusicUniverseTokens.of(context);
+    final tiles = <({
+      String title,
+      IconData icon,
+      Color accent,
+      String route,
+      int? count,
+    })>[
+      if (!isOffline) ...[
+        (
+          title: context.l10n!.recentlyPlayed,
+          icon: FluentIcons.history_24_filled,
+          accent: tokens.primaryAccent,
+          route: '/library/userSongs/recents',
+          count: userRecentlyPlayed.length,
+        ),
+        (
+          title: context.l10n!.likedSongs,
+          icon: FluentIcons.heart_24_filled,
+          accent: tokens.secondaryAccent,
+          route: '/library/userSongs/liked',
+          count: userLikedSongsList.length,
+        ),
+        (
+          title: context.l10n!.offlineSongs,
+          icon: FluentIcons.cloud_off_24_filled,
+          accent: tokens.primaryAccent,
+          route: '/library/userSongs/offline',
+          count: userOfflineSongs.value.length,
+        ),
+        (
+          title: context.l10n!.radioStations,
+          icon: FluentIcons.sound_source_24_filled,
+          accent: tokens.secondaryAccent,
+          route: '/library/radioStations',
+          count: null,
+        ),
+      ],
+      if (showLocal)
+        (
+          title: context.l10n!.localFiles,
+          icon: FluentIcons.folder_24_filled,
+          accent: tokens.primaryAccent,
+          route: '/library/localFiles',
+          count: null,
+        ),
+    ];
+
+    if (tiles.isEmpty) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth >= 760
+            ? 4
+            : (constraints.maxWidth >= 500 ? 3 : 2);
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 12),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.55,
+          ),
+          itemCount: tiles.length,
+          itemBuilder: (context, index) {
+            final item = tiles[index];
+            return MuSurfaceCard(
+              padding: const EdgeInsets.all(14),
+              onTap: () => NavigationManager.router.go(item.route),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(item.icon, color: item.accent, size: 24),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (item.count != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '${item.count}',
+                          style: TextStyle(
+                            color: tokens.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }

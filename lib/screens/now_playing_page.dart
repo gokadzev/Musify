@@ -23,6 +23,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/now_playing/bottom_actions_row.dart';
 import 'package:musify/widgets/now_playing/now_playing_artwork.dart';
@@ -53,46 +56,74 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         : 44.0;
     final miniIconSize = screenWidth < 360 ? 18.0 : 22.0;
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(
-        child: StreamBuilder<MediaItem?>(
-          stream: audioHandler.mediaItem,
-          builder: (context, snapshot) {
-            if (snapshot.data == null || !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final metadata = snapshot.data!;
-            return Column(
-              children: [
-                _buildAppBar(context, colorScheme),
-                Expanded(
-                  child: isLargeScreen
-                      ? _DesktopLayout(
-                          metadata: metadata,
-                          size: size,
-                          adjustedIconSize: baseIconSize,
-                          adjustedMiniIconSize: miniIconSize,
-                          lyricsController: _lyricsController,
-                        )
-                      : _MobileLayout(
-                          metadata: metadata,
-                          size: size,
-                          adjustedIconSize: baseIconSize,
-                          adjustedMiniIconSize: miniIconSize,
-                          isLargeScreen: isLargeScreen,
-                          lyricsController: _lyricsController,
-                        ),
-                ),
-              ],
-            );
-          },
-        ),
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+
+    final body = SafeArea(
+      child: StreamBuilder<MediaItem?>(
+        stream: audioHandler.mediaItem,
+        builder: (context, snapshot) {
+          if (snapshot.data == null || !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final metadata = snapshot.data!;
+          return Column(
+            children: [
+              _buildAppBar(context, colorScheme, muTokens),
+              Expanded(
+                child: isLargeScreen
+                    ? _DesktopLayout(
+                        metadata: metadata,
+                        size: size,
+                        adjustedIconSize: baseIconSize,
+                        adjustedMiniIconSize: miniIconSize,
+                        lyricsController: _lyricsController,
+                      )
+                    : _MobileLayout(
+                        metadata: metadata,
+                        size: size,
+                        adjustedIconSize: baseIconSize,
+                        adjustedMiniIconSize: miniIconSize,
+                        isLargeScreen: isLargeScreen,
+                        lyricsController: _lyricsController,
+                      ),
+              ),
+            ],
+          );
+        },
       ),
+    );
+
+    return Scaffold(
+      backgroundColor: isMusicUniverse
+          ? muTokens!.background
+          : colorScheme.surface,
+      body: isMusicUniverse
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 1.0],
+                  colors: [
+                    muTokens!.heroGradientStart,
+                    muTokens.background,
+                    muTokens.background,
+                  ],
+                ),
+              ),
+              child: body,
+            )
+          : body,
     );
   }
 
-  Widget _buildAppBar(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildAppBar(
+    BuildContext context,
+    ColorScheme colorScheme,
+    MusicUniverseTokens? muTokens,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
@@ -101,7 +132,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             iconSize: 26,
             icon: const Icon(FluentIcons.chevron_down_24_regular),
             style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest,
+              backgroundColor:
+                  muTokens?.surfaceElevated ??
+                  colorScheme.surfaceContainerHighest,
+              side: muTokens != null
+                  ? BorderSide(color: muTokens.cardBorder)
+                  : null,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
