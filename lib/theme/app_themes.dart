@@ -22,6 +22,8 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 
 ThemeMode themeMode = getThemeMode(themeModeSetting);
 Brightness brightness = getBrightnessFromThemeMode(themeMode);
@@ -56,7 +58,153 @@ ThemeMode getThemeMode(int themeModeIndex) {
   return ThemeMode.system;
 }
 
-ThemeData getAppTheme(ColorScheme colorScheme) {
+ThemeData getAppTheme(ColorScheme colorScheme, {InterfaceStyle? style}) {
+  final effectiveStyle = style ?? interfaceStyleNotifier.value;
+  if (effectiveStyle == InterfaceStyle.musicUniverse) {
+    return _getMusicUniverseTheme(colorScheme);
+  }
+  return _getOriginalTheme(colorScheme);
+}
+
+ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
+  final isLight = colorScheme.brightness == Brightness.light;
+  final isPureBlack = !isLight && usePureBlackColor.value;
+  final base = isLight ? ThemeData.light() : ThemeData.dark();
+  final baseTokens = isLight
+      ? MusicUniverseTokens.light
+      : MusicUniverseTokens.dark;
+  final tokens = isPureBlack
+      ? baseTokens.copyWith(
+          background: _pureBlack,
+          surface: _pureBlackElevated,
+          surfaceElevated: _pureBlackContainer,
+          cardSurface: _pureBlackElevated,
+          cardBorder: _pureBlackContainerHigh,
+        )
+      : baseTokens;
+
+  final effectiveScheme = colorScheme.copyWith(
+    primary: tokens.primaryAccent,
+    onPrimary: tokens.onAccent,
+    secondary: tokens.secondaryAccent,
+    surface: tokens.background,
+    onSurface: tokens.textPrimary,
+    onSurfaceVariant: tokens.textSecondary,
+    surfaceContainerLow: tokens.surface,
+    surfaceContainer: tokens.cardSurface,
+    surfaceContainerHigh: tokens.surfaceElevated,
+    surfaceContainerHighest: tokens.surfaceElevated,
+    outlineVariant: tokens.divider,
+    primaryContainer: tokens.primaryAccent.withValues(alpha: isLight ? 0.14 : 0.22),
+    onPrimaryContainer: isLight ? tokens.primaryAccent : tokens.textPrimary,
+  );
+
+  return ThemeData(
+    useMaterial3: true,
+    visualDensity: VisualDensity.adaptivePlatformDensity,
+    scaffoldBackgroundColor: tokens.background,
+    colorScheme: effectiveScheme,
+    cardColor: tokens.cardSurface,
+    extensions: [tokens],
+    cardTheme: base.cardTheme.copyWith(
+      elevation: 0,
+      color: tokens.cardSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.cardRadius),
+        side: BorderSide(color: tokens.cardBorder),
+      ),
+    ),
+    appBarTheme: base.appBarTheme.copyWith(
+      backgroundColor: tokens.background,
+      foregroundColor: tokens.textPrimary,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        fontSize: 26,
+        fontWeight: FontWeight.w700,
+        color: tokens.textPrimary,
+        letterSpacing: -0.4,
+      ),
+      toolbarHeight: 64,
+      iconTheme: IconThemeData(color: tokens.textPrimary, size: 24),
+      actionsIconTheme: IconThemeData(color: tokens.textSecondary, size: 24),
+    ),
+    listTileTheme: base.listTileTheme.copyWith(
+      textColor: tokens.textPrimary,
+      iconColor: tokens.primaryAccent,
+    ),
+    bottomSheetTheme: base.bottomSheetTheme.copyWith(
+      backgroundColor: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(tokens.cardRadius + 4),
+        ),
+      ),
+    ),
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      filled: true,
+      isDense: true,
+      fillColor: tokens.surfaceElevated,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(tokens.controlRadius),
+        borderSide: BorderSide(color: tokens.cardBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(tokens.controlRadius),
+        borderSide: BorderSide(color: tokens.cardBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(tokens.controlRadius),
+        borderSide: BorderSide(color: tokens.primaryAccent, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(18, 14, 20, 14),
+    ),
+    navigationBarTheme: base.navigationBarTheme.copyWith(
+      backgroundColor: tokens.surface,
+      elevation: 0,
+      height: 70,
+      indicatorColor: effectiveScheme.primaryContainer,
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return IconThemeData(color: tokens.primaryAccent, size: 24);
+        }
+        return IconThemeData(color: tokens.textSecondary, size: 24);
+      }),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          color: selected ? tokens.textPrimary : tokens.textSecondary,
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        );
+      }),
+    ),
+    navigationRailTheme: base.navigationRailTheme.copyWith(
+      backgroundColor: tokens.surface,
+      elevation: 0,
+      indicatorColor: effectiveScheme.primaryContainer,
+      selectedIconTheme: IconThemeData(color: tokens.primaryAccent, size: 24),
+      unselectedIconTheme: IconThemeData(color: tokens.textSecondary, size: 24),
+      selectedLabelTextStyle: TextStyle(
+        color: tokens.textPrimary,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        color: tokens.textSecondary,
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+    dividerTheme: base.dividerTheme.copyWith(
+      color: tokens.divider,
+      thickness: 1,
+    ),
+  );
+}
+
+ThemeData _getOriginalTheme(ColorScheme colorScheme) {
   final base = colorScheme.brightness == Brightness.light
       ? ThemeData.light()
       : ThemeData.dark();

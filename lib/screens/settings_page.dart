@@ -39,6 +39,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/update_manager.dart';
 import 'package:musify/theme/app_colors.dart';
 import 'package:musify/theme/app_themes.dart';
+import 'package:musify/theme/interface_style.dart';
 import 'package:musify/utilities/flutter_bottom_sheet.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/language_utils.dart';
@@ -129,6 +130,21 @@ class SettingsPage extends StatelessWidget {
           context.l10n!.themeMode,
           FluentIcons.weather_sunny_28_regular,
           onTap: () => _showThemeModePicker(context),
+        ),
+        ValueListenableBuilder<InterfaceStyle>(
+          valueListenable: interfaceStyleNotifier,
+          builder: (_, style, __) {
+            final label = style == InterfaceStyle.musicUniverse
+                ? context.l10n!.interfaceStyleMusicUniverse
+                : context.l10n!.interfaceStyleOriginal;
+            return CustomBar(
+              context.l10n!.interfaceStyle,
+              FluentIcons.sparkle_24_regular,
+              description:
+                  '${context.l10n!.interfaceStyleDescription} · $label',
+              onTap: () => _showInterfaceStylePicker(context),
+            );
+          },
         ),
         CustomBar(
           context.l10n!.language,
@@ -770,6 +786,63 @@ class SettingsPage extends StatelessWidget {
         padding: commonListViewBottomPadding,
         itemCount: availableModes.length,
         itemBuilder: (context, index) => buildModeBar(index),
+      ),
+    );
+  }
+
+  void _showInterfaceStylePicker(BuildContext context) {
+    final styles = [InterfaceStyle.original, InterfaceStyle.musicUniverse];
+    final styleNames = [
+      context.l10n!.interfaceStyleOriginal,
+      context.l10n!.interfaceStyleMusicUniverse,
+    ];
+    final styleIcons = [
+      FluentIcons.app_generic_24_regular,
+      FluentIcons.sparkle_24_regular,
+    ];
+
+    Widget buildStyleBar(int index) {
+      final style = styles[index];
+      final isSelected = interfaceStyleNotifier.value == style;
+      return BottomSheetBar(
+        styleNames[index],
+        () {
+          addOrUpdateData<String>(
+            'settings',
+            'interfaceStyle',
+            style.storageKey,
+          );
+          Musify.updateAppState(context, newInterfaceStyle: style);
+          _closePicker(context);
+        },
+        isSelected,
+        icon: styleIcons[index],
+      );
+    }
+
+    if (isDesktopPlatform) {
+      _showPickerDialog(
+        context,
+        title: context.l10n!.interfaceStyle,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < styles.length; index++)
+              buildStyleBar(index),
+          ],
+        ),
+      );
+      return;
+    }
+
+    showCustomBottomSheet(
+      context,
+      ListView.builder(
+        shrinkWrap: true,
+        physics: const BouncingScrollPhysics(),
+        padding: commonListViewBottomPadding,
+        itemCount: styles.length,
+        itemBuilder: (context, index) => buildStyleBar(index),
       ),
     );
   }

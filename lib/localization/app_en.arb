@@ -530,5 +530,9 @@
   "removeLocalFile": "Remove from this list",
   "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
+  "youtubePlaylistLinkOrId": "YouTube playlist link or ID",
+  "interfaceStyle": "Interface style",
+  "interfaceStyleDescription": "Choose between the original Musify look and Music Universe",
+  "interfaceStyleOriginal": "Original",
+  "interfaceStyleMusicUniverse": "Music Universe"
 }
