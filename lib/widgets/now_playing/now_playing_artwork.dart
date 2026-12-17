@@ -76,42 +76,77 @@ class NowPlayingArtwork extends StatelessWidget {
           !(metadata.extras?['isLive'] ?? false) &&
           !isLocalSongId(metadata.extras?['ytid']),
       controller: lyricsController,
-      frontWidget: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(borderRadius),
-          border: isMusicUniverse
-              ? Border.all(color: muTokens!.cardBorder, width: 1.5)
-              : null,
-          boxShadow: [
-            BoxShadow(
-              color: isMusicUniverse
-                  ? muTokens!.primaryAccent.withValues(alpha: 0.28)
-                  : colorScheme.shadow.withValues(alpha: 0.15),
-              blurRadius: isMusicUniverse ? 32 : 24,
-              offset: const Offset(0, 8),
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: SongArtworkWidget(
-                metadata: metadata,
-                size: imageSize,
-                errorWidgetIconSize: size.width / 8,
-                borderRadius: borderRadius,
+      frontWidget: isMusicUniverse
+          ? Container(
+              width: imageSize,
+              height: imageSize,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    muTokens!.accentGradientStart,
+                    muTokens.accentGradientEnd,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: muTokens.primaryAccent.withValues(alpha: 0.35),
+                    blurRadius: 36,
+                    spreadRadius: 2,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF141122),
+                ),
+                child: ClipOval(
+                  child: SongArtworkWidget(
+                    metadata: metadata,
+                    size: imageSize - 28,
+                    errorWidgetIconSize: size.width / 8,
+                    borderRadius: imageSize,
+                  ),
+                ),
+              ),
+            )
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(borderRadius),
+                boxShadow: [
+                  BoxShadow(
+                    color: colorScheme.shadow.withValues(alpha: 0.15),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(borderRadius),
+                    child: SongArtworkWidget(
+                      metadata: metadata,
+                      size: imageSize,
+                      errorWidgetIconSize: size.width / 8,
+                      borderRadius: borderRadius,
+                    ),
+                  ),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: _AudioQualityBadge(metadata: metadata),
+                  ),
+                ],
               ),
             ),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: _AudioQualityBadge(metadata: metadata),
-            ),
-          ],
-        ),
-      ),
       backWidget: Container(
         width: imageSize,
         height: imageSize,

@@ -216,10 +216,10 @@ Future<List> fetchSongsList(String searchQuery) async {
 Future<List> getRecommendedSongs() async {
   try {
     if (externalRecommendations.value && userRecentlyPlayed.value.isNotEmpty) {
-      return await _getRecommendationsFromRecentlyPlayed();
-    } else {
-      return await _getRecommendationsFromMixedSources();
+      final related = await _getRecommendationsFromRecentlyPlayed();
+      if (related.isNotEmpty) return related;
     }
+    return await _getRecommendationsFromMixedSources();
   } catch (e, stackTrace) {
     logger.log(
       'Error in getRecommendedSongs',
@@ -365,7 +365,7 @@ Future<List> _getRecommendationsFromMixedSources() async {
     const playlistId = 'PLgzTt0k8mXzEk586ze4BjvDXR7c-TUSnx';
     globalSongs = await getSongsFromPlaylist(playlistId);
   }
-  recommendationSources.add(globalSongs.take(10));
+  recommendationSources.add(globalSongs.take(25));
 
   for (final userPlaylist in userCustomPlaylists.value) {
     final playlistSongs = userPlaylist['list'];

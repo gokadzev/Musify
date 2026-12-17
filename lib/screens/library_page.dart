@@ -795,41 +795,71 @@ class _LibraryPageState extends State<LibraryPage> {
           itemCount: tiles.length,
           itemBuilder: (context, index) {
             final item = tiles[index];
-            return MuSurfaceCard(
-              padding: const EdgeInsets.all(14),
-              onTap: () => NavigationManager.router.go(item.route),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Icon(item.icon, color: item.accent, size: 24),
-                  Column(
+            final isLight = Theme.of(context).brightness == Brightness.light;
+            final tintColors = isLight
+                ? const [
+                    Color(0xFFFDE8F3),
+                    Color(0xFFE7F0FE),
+                    Color(0xFFF1E8FD),
+                    Color(0xFFFEF0E7),
+                  ]
+                : const [
+                    Color(0xFF28193B),
+                    Color(0xFF19223E),
+                    Color(0xFF211A3D),
+                    Color(0xFF2B1D36),
+                  ];
+            final cardTint = tintColors[index % tintColors.length];
+            final radius = BorderRadius.circular(tokens.cardRadius);
+
+            return Material(
+              color: Colors.transparent,
+              borderRadius: radius,
+              child: InkWell(
+                onTap: () => NavigationManager.router.go(item.route),
+                borderRadius: radius,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    color: cardTint,
+                    borderRadius: radius,
+                    border: Border.all(color: tokens.cardBorder),
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        item.title,
-                        style: TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (item.count != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          '${item.count}',
-                          style: TextStyle(
-                            color: tokens.textSecondary,
-                            fontSize: 12,
+                      Icon(item.icon, color: item.accent, size: 26),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.title,
+                            style: TextStyle(
+                              color: tokens.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
+                          if (item.count != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              '${item.count}',
+                              style: TextStyle(
+                                color: tokens.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
             );
           },

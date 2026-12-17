@@ -19,6 +19,7 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,20 +92,9 @@ class _HomePageState extends State<HomePage> {
               title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 8,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          muTokens!.accentGradientStart,
-                          muTokens.accentGradientEnd,
-                        ],
-                      ),
-                    ),
+                  _MusicUniverseWaveLogo(
+                    start: muTokens!.accentGradientStart,
+                    end: muTokens.accentGradientEnd,
                   ),
                   const SizedBox(width: 10),
                   const Text('Musify.'),
@@ -383,79 +373,276 @@ class _HomePageState extends State<HomePage> {
       return const SizedBox.shrink();
     }
     final tokens = MusicUniverseTokens.of(context);
-    return AsyncLoader<List<dynamic>>(
-      future: _suggestedPlaylistsFuture,
-      builder: (context, playlists) {
-        if (playlists.isEmpty) return const SizedBox.shrink();
-        final featured = playlists.first;
-        final title = featured['title']?.toString() ?? '';
-        final ytid = featured['ytid']?.toString() ?? '';
-        if (title.isEmpty || ytid.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        AsyncLoader<List<dynamic>>(
+          future: _suggestedPlaylistsFuture,
+          builder: (context, playlists) {
+            if (playlists.isEmpty) return const SizedBox.shrink();
+            final featured = playlists.first;
+            final title = featured['title']?.toString() ?? '';
+            final ytid = featured['ytid']?.toString() ?? '';
+            final imageUrl =
+                (featured['highResImage'] ?? featured['image'])?.toString() ??
+                '';
+            if (title.isEmpty || ytid.isEmpty) return const SizedBox.shrink();
 
-        return Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 10),
-          child: MuSurfaceCard(
-            useHeroGradient: true,
-            padding: const EdgeInsets.all(14),
-            onTap: () => context.push('/home/playlist/$ytid'),
-            child: Row(
-              children: [
-                PlaylistCube(featured, size: 84),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        context.l10n!.suggestedPlaylists,
-                        style: TextStyle(
-                          color: tokens.primaryAccent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+            final radius = BorderRadius.circular(22);
+            return Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 14),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: radius,
+                child: InkWell(
+                  onTap: () => context.push('/home/playlist/$ytid'),
+                  borderRadius: radius,
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: SizedBox(
+                      height: 172,
+                      width: double.infinity,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (imageUrl.isNotEmpty)
+                            CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      tokens.heroGradientStart,
+                                      tokens.heroGradientEnd,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    tokens.heroGradientStart,
+                                    tokens.heroGradientEnd,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  const Color(0xFF1A0F2E)
+                                      .withValues(alpha: 0.25),
+                                  const Color(0xFF140B24)
+                                      .withValues(alpha: 0.82),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        context.l10n!.suggestedPlaylists,
+                                        style: const TextStyle(
+                                          color: Color(0xFFE9D5FF),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.4,
+                                        ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        tokens.accentGradientStart,
+                                        tokens.accentGradientEnd,
+                                      ],
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: tokens.primaryAccent
+                                            .withValues(alpha: 0.45),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    FluentIcons.play_24_filled,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        tokens.accentGradientStart,
-                        tokens.accentGradientEnd,
-                      ],
                     ),
                   ),
-                  child: const Icon(
-                    FluentIcons.play_24_filled,
-                    color: Colors.white,
-                    size: 22,
-                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        if (!offlineMode.value)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                _QuickPillTile(
+                  label: context.l10n!.recentlyPlayed,
+                  icon: FluentIcons.history_24_filled,
+                  accent: tokens.primaryAccent,
+                  onTap: () => context.go('/library/userSongs/recents'),
+                ),
+                const SizedBox(width: 10),
+                _QuickPillTile(
+                  label: context.l10n!.likedSongs,
+                  icon: FluentIcons.heart_24_filled,
+                  accent: tokens.secondaryAccent,
+                  onTap: () => context.go('/library/userSongs/liked'),
+                ),
+                const SizedBox(width: 10),
+                _QuickPillTile(
+                  label: context.l10n!.offlineSongs,
+                  icon: FluentIcons.cloud_off_24_filled,
+                  accent: tokens.primaryAccent,
+                  onTap: () => context.go('/library/userSongs/offline'),
+                ),
+                const SizedBox(width: 10),
+                _QuickPillTile(
+                  label: context.l10n!.radioStations,
+                  icon: FluentIcons.sound_source_24_filled,
+                  accent: tokens.secondaryAccent,
+                  onTap: () => context.go('/library/radioStations'),
                 ),
               ],
             ),
           ),
-        );
-      },
+      ],
+    );
+  }
+}
+
+class _MusicUniverseWaveLogo extends StatelessWidget {
+  const _MusicUniverseWaveLogo({required this.start, required this.end});
+
+  final Color start;
+  final Color end;
+
+  @override
+  Widget build(BuildContext context) {
+    const heights = [10.0, 20.0, 14.0, 22.0, 12.0];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < heights.length; i++) ...[
+          Container(
+            width: 3.5,
+            height: heights[i],
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(2),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [start, end],
+              ),
+            ),
+          ),
+          if (i < heights.length - 1) const SizedBox(width: 2.5),
+        ],
+      ],
+    );
+  }
+}
+
+class _QuickPillTile extends StatelessWidget {
+  const _QuickPillTile({
+    required this.label,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = MusicUniverseTokens.of(context);
+    final radius = BorderRadius.circular(16);
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Ink(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+            decoration: BoxDecoration(
+              color: tokens.cardSurface,
+              borderRadius: radius,
+              border: Border.all(color: tokens.cardBorder),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: accent, size: 22),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: tokens.textPrimary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
