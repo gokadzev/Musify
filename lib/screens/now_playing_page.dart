@@ -151,26 +151,64 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     ColorScheme colorScheme,
     MusicUniverseTokens? muTokens,
   ) {
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
           IconButton(
-            iconSize: 26,
+            iconSize: 24,
             icon: const Icon(FluentIcons.chevron_down_24_regular),
             style: IconButton.styleFrom(
               backgroundColor:
-                  muTokens?.surfaceElevated ??
+                  muTokens?.surfaceElevated.withValues(alpha: 0.78) ??
                   colorScheme.surfaceContainerHighest,
               side: muTokens != null
                   ? BorderSide(color: muTokens.cardBorder)
                   : null,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              shape: const CircleBorder(),
             ),
             onPressed: () => Navigator.pop(context),
           ),
+          if (isGoldenHour && muTokens != null) ...[
+            const Spacer(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 5; i++) ...[
+                  Container(
+                    width: 3,
+                    height: const [9.0, 18.0, 12.0, 20.0, 10.0][i],
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(2),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          muTokens.accentGradientStart,
+                          muTokens.accentGradientEnd,
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (i < 4) const SizedBox(width: 2.5),
+                ],
+                const SizedBox(width: 8),
+                Text(
+                  'Musify.',
+                  style: TextStyle(
+                    fontFamily: 'PlayfairDisplay',
+                    color: muTokens.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            const SizedBox(width: 48),
+          ],
         ],
       ),
     );

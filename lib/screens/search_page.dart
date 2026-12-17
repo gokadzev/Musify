@@ -367,17 +367,51 @@ class _SearchPageState extends State<SearchPage> {
                     SafeArea(
                       bottom: false,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
+                            Row(
+                              children: [
+                                for (var i = 0; i < 5; i++) ...[
+                                  Container(
+                                    width: 3,
+                                    height:
+                                        const [9.0, 18.0, 12.0, 20.0, 10.0][i],
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(2),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          tokens.accentGradientStart,
+                                          tokens.accentGradientEnd,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (i < 4) const SizedBox(width: 2.5),
+                                ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Musify.',
+                                  style: TextStyle(
+                                    fontFamily: 'PlayfairDisplay',
+                                    color: tokens.textPrimary,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
                             Text(
                               context.l10n!.search,
                               style: TextStyle(
                                 fontFamily: 'PlayfairDisplay',
                                 color: tokens.textPrimary,
-                                fontSize: 32,
+                                fontSize: 34,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),

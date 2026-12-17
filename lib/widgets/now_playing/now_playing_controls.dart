@@ -31,6 +31,8 @@ import 'package:musify/main.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/widgets/now_playing/marquee_text_widget.dart';
@@ -61,6 +63,10 @@ class NowPlayingControls extends StatelessWidget {
     final titleFontSize = getResponsiveTitleFontSize(size);
     final artistFontSize = getResponsiveArtistFontSize(size);
     final canOpenArtist = _canOpenArtist(metadata);
+    final isThemed = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final muTokens = isThemed ? MusicUniverseTokens.of(context) : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -98,9 +104,12 @@ class NowPlayingControls extends StatelessWidget {
                     onLongPress: () => _copyNowPlayingSong(context, metadata),
                     child: MarqueeTextWidget(
                       text: metadata.title,
-                      fontColor: colorScheme.secondary,
+                      fontColor: isThemed
+                          ? muTokens!.textPrimary
+                          : colorScheme.secondary,
                       fontSize: titleFontSize * fontScale,
                       fontWeight: FontWeight.bold,
+                      fontFamily: isGoldenHour ? 'PlayfairDisplay' : null,
                     ),
                   ),
                   SizedBox(height: spacing),
