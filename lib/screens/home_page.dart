@@ -554,104 +554,191 @@ class _HomePageState extends State<HomePage> {
               .toSet()
               .length;
           final songsCount = songs.length;
+          final cardRadius = BorderRadius.circular(22);
+
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: MuSurfaceCard(
-              padding: const EdgeInsets.all(14),
-              onTap: () => context.push('/home/timeMachine'),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          'assets/images/gh_time_machine.png',
-                          width: 112,
-                          height: 82,
-                          fit: BoxFit.cover,
-                        ),
+            padding: const EdgeInsets.only(bottom: 14),
+            child: ClipRRect(
+              borderRadius: cardRadius,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => context.push('/home/timeMachine'),
+                  borderRadius: cardRadius,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101E22),
+                      borderRadius: cardRadius,
+                      border: Border.all(
+                        color: tokens.primaryAccent.withValues(alpha: 0.40),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              context.l10n!.timeMachine.toUpperCase(),
-                              style: TextStyle(
-                                color: tokens.primaryAccent,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.2,
+                      boxShadow: [
+                        BoxShadow(
+                          color: tokens.primaryAccent.withValues(alpha: 0.12),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 42,
+                          width: 210,
+                          child: Image.asset(
+                            'assets/images/gh_time_machine.png',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                stops: const [0.0, 0.35, 0.62, 1.0],
+                                colors: [
+                                  const Color(0xFF101E22)
+                                      .withValues(alpha: 0.08),
+                                  const Color(0xFF101E22)
+                                      .withValues(alpha: 0.65),
+                                  const Color(0xFF101E22)
+                                      .withValues(alpha: 0.96),
+                                  const Color(0xFF101E22),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              context.l10n!.listeningStats,
-                              style: TextStyle(
-                                fontFamily: 'PlayfairDisplay',
-                                color: tokens.textPrimary,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              periodLabel,
-                              style: TextStyle(
-                                color: tokens.textSecondary,
-                                fontSize: 12,
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: const [0.3, 0.72, 1.0],
+                                colors: [
+                                  Colors.transparent,
+                                  const Color(0xFF101E22)
+                                      .withValues(alpha: 0.85),
+                                  const Color(0xFF1B1917),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: tokens.cardBorder),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  const SizedBox(width: 112),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          context.l10n!.timeMachine
+                                              .toUpperCase(),
+                                          style: TextStyle(
+                                            color: tokens.textSecondary,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.4,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          context.l10n!.listeningStats,
+                                          style: TextStyle(
+                                            fontFamily: 'PlayfairDisplay',
+                                            color: tokens.textPrimary,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          periodLabel,
+                                          style: TextStyle(
+                                            color: tokens.textSecondary,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: tokens.cardSurface
+                                          .withValues(alpha: 0.7),
+                                      border: Border.all(
+                                        color: tokens.textPrimary
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      FluentIcons.arrow_right_24_regular,
+                                      color: tokens.textPrimary,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                              Divider(height: 1, color: tokens.divider),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _GhStatChip(
+                                    icon: FluentIcons.data_histogram_24_filled,
+                                    value: '$displayMinutes',
+                                    label: 'min',
+                                    tokens: tokens,
+                                  ),
+                                  Container(
+                                    width: 1,
+                                    height: 22,
+                                    color: tokens.divider,
+                                  ),
+                                  _GhStatChip(
+                                    icon: FluentIcons.music_note_2_24_regular,
+                                    value: '$songsCount',
+                                    label: context.l10n!.songs,
+                                    tokens: tokens,
+                                  ),
+                                  Container(
+                                    width: 1,
+                                    height: 22,
+                                    color: tokens.divider,
+                                  ),
+                                  _GhStatChip(
+                                    icon: FluentIcons.ribbon_24_regular,
+                                    value: '$topArtistsCount',
+                                    label: context.l10n!.artists,
+                                    tokens: tokens,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Icon(
-                          FluentIcons.arrow_right_24_regular,
-                          color: tokens.textPrimary,
-                          size: 16,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Divider(height: 1, color: tokens.divider),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _GhStatChip(
-                        icon: FluentIcons.data_histogram_24_filled,
-                        value: '$displayMinutes',
-                        label: 'min',
-                        tokens: tokens,
-                      ),
-                      _GhStatChip(
-                        icon: FluentIcons.music_note_2_24_regular,
-                        value: '$songsCount',
-                        label: context.l10n!.songs,
-                        tokens: tokens,
-                      ),
-                      _GhStatChip(
-                        icon: FluentIcons.ribbon_24_regular,
-                        value: '$topArtistsCount',
-                        label: context.l10n!.artists,
-                        tokens: tokens,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           );
@@ -1201,50 +1288,70 @@ extension _GoldenHourHeroExt on _HomePageState {
               ),
             ),
             if (!offlineMode.value)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: tokens.cardSurface.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+              Transform.translate(
+                offset: const Offset(0, -22),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0xFF281F1A),
+                          Color(0xFF132226),
+                          Color(0xFF101D21),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: tokens.primaryAccent.withValues(alpha: 0.45),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      _buildGoldenHourQuickBarItem(
-                        context,
-                        icon: FluentIcons.history_24_regular,
-                        label: context.l10n!.recentlyPlayed,
-                        onTap: () => context.go('/library/userSongs/recents'),
-                        tokens: tokens,
-                      ),
-                      Container(width: 1, height: 24, color: tokens.divider),
-                      _buildGoldenHourQuickBarItem(
-                        context,
-                        icon: FluentIcons.heart_24_regular,
-                        label: context.l10n!.likedSongs,
-                        onTap: () => context.go('/library/userSongs/liked'),
-                        tokens: tokens,
-                      ),
-                      Container(width: 1, height: 24, color: tokens.divider),
-                      _buildGoldenHourQuickBarItem(
-                        context,
-                        icon: FluentIcons.arrow_download_24_regular,
-                        label: context.l10n!.offlineSongs,
-                        onTap: () => context.go('/library/userSongs/offline'),
-                        tokens: tokens,
-                      ),
-                      Container(width: 1, height: 24, color: tokens.divider),
-                      _buildGoldenHourQuickBarItem(
-                        context,
-                        icon: FluentIcons.sound_source_24_regular,
-                        label: context.l10n!.radioStations,
-                        onTap: () => context.go('/library/radioStations'),
-                        tokens: tokens,
-                      ),
-                    ],
+                    child: Row(
+                      children: [
+                        _buildGoldenHourQuickBarItem(
+                          context,
+                          icon: FluentIcons.history_24_regular,
+                          label: context.l10n!.recentlyPlayed,
+                          onTap: () =>
+                              context.go('/library/userSongs/recents'),
+                          tokens: tokens,
+                        ),
+                        Container(width: 1, height: 24, color: tokens.divider),
+                        _buildGoldenHourQuickBarItem(
+                          context,
+                          icon: FluentIcons.heart_24_regular,
+                          label: context.l10n!.likedSongs,
+                          onTap: () => context.go('/library/userSongs/liked'),
+                          tokens: tokens,
+                        ),
+                        Container(width: 1, height: 24, color: tokens.divider),
+                        _buildGoldenHourQuickBarItem(
+                          context,
+                          icon: FluentIcons.arrow_download_24_regular,
+                          label: context.l10n!.offlineSongs,
+                          onTap: () =>
+                              context.go('/library/userSongs/offline'),
+                          tokens: tokens,
+                        ),
+                        Container(width: 1, height: 24, color: tokens.divider),
+                        _buildGoldenHourQuickBarItem(
+                          context,
+                          icon: FluentIcons.sound_source_24_regular,
+                          label: context.l10n!.radioStations,
+                          onTap: () => context.go('/library/radioStations'),
+                          tokens: tokens,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

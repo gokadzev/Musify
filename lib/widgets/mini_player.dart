@@ -137,6 +137,8 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
     final colorScheme = Theme.of(context).colorScheme;
     final metadata = widget.metadata;
     final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return GestureDetector(
@@ -154,12 +156,31 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
           height: MiniPlayer.playerHeight,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: isMusicUniverse
-                ? muTokens!.surfaceElevated
-                : colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(MiniPlayer._borderRadius),
+            color: isGoldenHour
+                ? null
+                : (isMusicUniverse
+                      ? muTokens!.surfaceElevated
+                      : colorScheme.surfaceContainerHigh),
+            gradient: isGoldenHour
+                ? const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFF342117),
+                      Color(0xFF182426),
+                      Color(0xFF102024),
+                    ],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(
+              isGoldenHour ? 22 : MiniPlayer._borderRadius,
+            ),
             border: isMusicUniverse
-                ? Border.all(color: muTokens!.cardBorder)
+                ? Border.all(
+                    color: isGoldenHour
+                        ? muTokens!.primaryAccent.withValues(alpha: 0.45)
+                        : muTokens!.cardBorder,
+                  )
                 : null,
             boxShadow: [
               BoxShadow(

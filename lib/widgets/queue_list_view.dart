@@ -28,6 +28,9 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
 
@@ -409,6 +412,11 @@ class QueueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isThemed = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final muTokens = isThemed ? MusicUniverseTokens.of(context) : null;
+
     return Dismissible(
       key: ValueKey(queueEntryId),
       confirmDismiss: confirmDismiss,
@@ -421,18 +429,55 @@ class QueueTile extends StatelessWidget {
         alignment: Alignment.centerRight,
         colorScheme: colorScheme,
       ),
-      child: Material(
-        color: isCurrentSong
-            ? colorScheme.primaryContainer.withValues(alpha: 0.45)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          splashColor: Colors.transparent,
-          highlightColor: colorScheme.onSurface.withValues(alpha: 0.06),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: isThemed ? 4 : 0),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          child: Ink(
+            decoration: isThemed
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: isCurrentSong ? null : muTokens!.cardSurface,
+                    gradient: isCurrentSong
+                        ? LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: isGoldenHour
+                                ? [
+                                    const Color(0xFF5D341A),
+                                    const Color(0xFF28241E),
+                                    muTokens!.cardSurface,
+                                  ]
+                                : [
+                                    muTokens!.heroGradientStart,
+                                    muTokens.cardSurface,
+                                  ],
+                          )
+                        : null,
+                    border: Border.all(
+                      color: isCurrentSong
+                          ? muTokens!.primaryAccent
+                          : muTokens!.cardBorder,
+                      width: isCurrentSong ? 1.2 : 1.0,
+                    ),
+                  )
+                : BoxDecoration(
+                    color: isCurrentSong
+                        ? colorScheme.primaryContainer.withValues(alpha: 0.45)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(16),
+              splashColor: Colors.transparent,
+              highlightColor: colorScheme.onSurface.withValues(alpha: 0.06),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
             child: Row(
               children: [
                 _ArtworkThumbnail(
@@ -501,6 +546,7 @@ class QueueTile extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
