@@ -194,12 +194,86 @@ class _HomePageState extends State<HomePage> {
                 : FluentIcons.list_24_filled,
           ),
         ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: playlistHeight),
-          child: isLargeScreen
-              ? _buildHorizontalList(playlists, itemsNumber, playlistHeight)
-              : _buildCarouselView(playlists, itemsNumber, playlistHeight),
+          constraints: BoxConstraints(
+            maxHeight: isMusicUniverse ? 192 : playlistHeight,
+          ),
+          child: isMusicUniverse
+              ? _buildMusicUniversePlaylistStrip(playlists, itemsNumber)
+              : (isLargeScreen
+                    ? _buildHorizontalList(
+                        playlists,
+                        itemsNumber,
+                        playlistHeight,
+                      )
+                    : _buildCarouselView(
+                        playlists,
+                        itemsNumber,
+                        playlistHeight,
+                      )),
         ),
       ],
+    );
+  }
+
+  Widget _buildMusicUniversePlaylistStrip(
+    List<dynamic> playlists,
+    int itemCount,
+  ) {
+    final tokens = MusicUniverseTokens.of(context);
+    return ListView.builder(
+      scrollDirection: Axis.horizontal,
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        final playlist = playlists[index];
+        final ytid = playlist['ytid']?.toString() ?? '';
+        final title = playlist['title']?.toString() ?? '';
+        final imageUrl =
+            (playlist['highResImage'] ?? playlist['image'])?.toString() ?? '';
+        return Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: SizedBox(
+            width: 134,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: ytid.isEmpty
+                  ? null
+                  : () => context.push('/home/playlist/$ytid'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: SizedBox(
+                      width: 134,
+                      height: 134,
+                      child: imageUrl.isNotEmpty
+                          ? CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) =>
+                                  PlaylistCube(playlist, size: 134),
+                            )
+                          : PlaylistCube(playlist, size: 134),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

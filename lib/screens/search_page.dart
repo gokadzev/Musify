@@ -34,6 +34,9 @@ import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/widgets/artist_bar.dart';
@@ -118,6 +121,9 @@ class _SearchPageState extends State<SearchPage> {
 
   /// The query the current results belong to. Empty means "no search active".
   String _activeQuery = '';
+
+  /// Filter index for Music Universe Explore chips (0 = All, 1 = Songs, 2 = Playlists, 3 = Albums, 4 = Artists).
+  int _selectedFilterIndex = 0;
 
   Timer? _debounce;
   int _searchRequestId = 0;
@@ -322,6 +328,8 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final showQueries = _suggestions.isNotEmpty || _activeQuery.isEmpty;
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
 
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n!.search)),
@@ -337,6 +345,8 @@ class _SearchPageState extends State<SearchPage> {
               onChanged: _onChanged,
               onSubmitted: (_) => _submit(),
             ),
+            if (isMusicUniverse && !showQueries)
+              _buildMusicUniverseFilterChips(context),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: showQueries
@@ -346,6 +356,45 @@ class _SearchPageState extends State<SearchPage> {
             const MiniPlayerBottomSpace(),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMusicUniverseFilterChips(BuildContext context) {
+    final tokens = MusicUniverseTokens.of(context);
+    final l10n = context.l10n!;
+    final labels = [
+      l10n.all,
+      l10n.songs,
+      l10n.playlists,
+      l10n.albums,
+      l10n.artists,
+    ];
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 10),
+        itemCount: labels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final selected = _selectedFilterIndex == index;
+          return ChoiceChip(
+            label: Text(labels[index]),
+            selected: selected,
+            onSelected: (_) => setState(() => _selectedFilterIndex = index),
+            selectedColor: tokens.primaryAccent,
+            backgroundColor: tokens.cardSurface,
+            side: BorderSide(
+              color: selected ? tokens.primaryAccent : tokens.cardBorder,
+            ),
+            labelStyle: TextStyle(
+              color: selected ? tokens.onAccent : tokens.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          );
+        },
       ),
     );
   }
@@ -383,10 +432,15 @@ class _SearchPageState extends State<SearchPage> {
     final l10n = context.l10n!;
     final results = _results;
 
+    final isMusicUniverse =
+        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final filter = isMusicUniverse ? _selectedFilterIndex : 0;
+
     return Column(
       key: const ValueKey('results'),
       children: [
-        ..._section<Map<String, dynamic>>(
+        if (filter == 0 || filter == 4)
+          ..._section<Map<String, dynamic>>(
           title: l10n.artists,
           icon: FluentIcons.person_24_filled,
           color: primaryColor,
@@ -408,7 +462,8 @@ class _SearchPageState extends State<SearchPage> {
             );
           },
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 1)
+          ..._section<dynamic>(
           title: l10n.songs,
           icon: FluentIcons.music_note_1_24_filled,
           color: primaryColor,
@@ -421,7 +476,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 3)
+          ..._section<dynamic>(
           title: l10n.albums,
           icon: FluentIcons.album_24_filled,
           color: primaryColor,
@@ -436,7 +492,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 2)
+          ..._section<dynamic>(
           title: l10n.playlists,
           icon: FluentIcons.text_bullet_list_24_filled,
           color: primaryColor,
@@ -451,7 +508,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<RadioStation>(
+        if (filter == 0)
+          ..._section<RadioStation>(
           title: l10n.radioStations,
           icon: FluentIcons.speaker_2_24_filled,
           color: primaryColor,

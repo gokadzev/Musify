@@ -101,6 +101,7 @@ ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'PlusJakartaSans',
     visualDensity: VisualDensity.adaptivePlatformDensity,
     scaffoldBackgroundColor: tokens.background,
     colorScheme: effectiveScheme,
@@ -114,21 +115,30 @@ ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
         side: BorderSide(color: tokens.cardBorder),
       ),
     ),
-    appBarTheme: base.appBarTheme.copyWith(
+      appBarTheme: base.appBarTheme.copyWith(
       backgroundColor: tokens.background,
       foregroundColor: tokens.textPrimary,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
+        fontFamily: 'PlusJakartaSans',
         fontSize: 26,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
         color: tokens.textPrimary,
-        letterSpacing: -0.4,
+        letterSpacing: -0.5,
       ),
       toolbarHeight: 64,
       iconTheme: IconThemeData(color: tokens.textPrimary, size: 24),
       actionsIconTheme: IconThemeData(color: tokens.textSecondary, size: 24),
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      trackHeight: 4,
+      activeTrackColor: tokens.primaryAccent,
+      inactiveTrackColor: tokens.divider,
+      thumbColor: tokens.secondaryAccent,
+      overlayColor: tokens.primaryAccent.withValues(alpha: 0.16),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
     ),
     listTileTheme: base.listTileTheme.copyWith(
       textColor: tokens.textPrimary,

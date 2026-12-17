@@ -182,6 +182,10 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
           'assets/licenses/paytone.txt',
         );
         yield LicenseEntryWithLineBreaks(['paytoneOne'], license);
+        final jakartaLicense = await rootBundle.loadString(
+          'assets/licenses/plus_jakarta_sans.txt',
+        );
+        yield LicenseEntryWithLineBreaks(['PlusJakartaSans'], jakartaLicense);
       });
     } catch (e, stackTrace) {
       logger.log(

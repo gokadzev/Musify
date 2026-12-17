@@ -77,3 +77,15 @@ flutter:
     - family: paytoneOne
       fonts:
         - asset: assets/fonts/paytone/PaytoneOne-Regular.ttf
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/jakarta/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/jakarta/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/jakarta/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/jakarta/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/jakarta/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
