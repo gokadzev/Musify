@@ -548,7 +548,11 @@ class _HomePageState extends State<HomePage> {
 
         if (isGoldenHour) {
           final tokens = MusicUniverseTokens.of(context);
-          final topArtistsCount = monthStats.artistPlays.length;
+          final topArtistsCount = songs
+              .map((s) => s['artist']?.toString().trim() ?? '')
+              .where((a) => a.isNotEmpty)
+              .toSet()
+              .length;
           final songsCount = songs.length;
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
