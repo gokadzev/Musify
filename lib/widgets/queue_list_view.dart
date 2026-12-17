@@ -547,6 +547,7 @@ class QueueTile extends StatelessWidget {
         ),
       ),
     ),
+    ),
     );
   }
 }
