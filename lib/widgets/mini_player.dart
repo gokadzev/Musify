@@ -136,8 +136,7 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final metadata = widget.metadata;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return GestureDetector(

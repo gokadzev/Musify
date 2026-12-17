@@ -46,8 +46,7 @@ class PlaybackIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
     final effectiveIconColor = isMusicUniverse ? Colors.white : iconColor;
 

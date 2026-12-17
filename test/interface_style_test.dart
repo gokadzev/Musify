@@ -18,6 +18,7 @@ void main() {
         parseInterfaceStyle('musicUniverse'),
         InterfaceStyle.musicUniverse,
       );
+      expect(parseInterfaceStyle('goldenHour'), InterfaceStyle.goldenHour);
     });
   });
 

@@ -434,8 +434,7 @@ class _SongBarState extends State<SongBar> {
     final plays = widget.showPlayTime
         ? _listeningCountLabel()
         : widget.playCount;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     final tile = Material(

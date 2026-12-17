@@ -56,8 +56,7 @@ class CustomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
     final effectiveIconColor =
         iconColor ??

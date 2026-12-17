@@ -74,6 +74,9 @@ flutter:
     - assets/icons/ic_launcher.png
     - assets/images/mu_hero_light.png
     - assets/images/mu_hero_dark.png
+    - assets/images/gh_hero.png
+    - assets/images/gh_time_machine.png
+    - assets/images/gh_search_hero.png
 
   fonts:
     - family: paytoneOne
@@ -91,3 +94,6 @@ flutter:
           weight: 700
         - asset: assets/fonts/jakarta/PlusJakartaSans-ExtraBold.ttf
           weight: 800
+    - family: PlayfairDisplay
+      fonts:
+        - asset: assets/fonts/playfair/PlayfairDisplay-Variable.ttf

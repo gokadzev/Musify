@@ -56,8 +56,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         : 44.0;
     final miniIconSize = screenWidth < 360 ? 18.0 : 22.0;
 
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     final body = SafeArea(
@@ -100,20 +101,46 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ? muTokens!.background
           : colorScheme.surface,
       body: isMusicUniverse
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.45, 1.0],
-                  colors: [
-                    muTokens!.heroGradientStart,
-                    muTokens.background,
-                    muTokens.background,
-                  ],
-                ),
-              ),
-              child: body,
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                if (isGoldenHour) ...[
+                  Image.asset(
+                    'assets/images/gh_hero.png',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.48, 1.0],
+                        colors: [
+                          muTokens!.background.withValues(alpha: 0.55),
+                          muTokens.background.withValues(alpha: 0.88),
+                          muTokens.background,
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.45, 1.0],
+                        colors: [
+                          muTokens!.heroGradientStart,
+                          muTokens.background,
+                          muTokens.background,
+                        ],
+                      ),
+                    ),
+                  ),
+                body,
+              ],
             )
           : body,
     );

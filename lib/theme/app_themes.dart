@@ -63,16 +63,22 @@ ThemeData getAppTheme(ColorScheme colorScheme, {InterfaceStyle? style}) {
   if (effectiveStyle == InterfaceStyle.musicUniverse) {
     return _getMusicUniverseTheme(colorScheme);
   }
+  if (effectiveStyle == InterfaceStyle.goldenHour) {
+    return _getMusicUniverseTheme(colorScheme, isGoldenHour: true);
+  }
   return _getOriginalTheme(colorScheme);
 }
 
-ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
-  final isLight = colorScheme.brightness == Brightness.light;
+ThemeData _getMusicUniverseTheme(
+  ColorScheme colorScheme, {
+  bool isGoldenHour = false,
+}) {
+  final isLight = !isGoldenHour && colorScheme.brightness == Brightness.light;
   final isPureBlack = !isLight && usePureBlackColor.value;
   final base = isLight ? ThemeData.light() : ThemeData.dark();
-  final baseTokens = isLight
-      ? MusicUniverseTokens.light
-      : MusicUniverseTokens.dark;
+  final baseTokens = isGoldenHour
+      ? MusicUniverseTokens.goldenHour
+      : (isLight ? MusicUniverseTokens.light : MusicUniverseTokens.dark);
   final tokens = isPureBlack
       ? baseTokens.copyWith(
           background: _pureBlack,
@@ -122,8 +128,8 @@ ThemeData _getMusicUniverseTheme(ColorScheme colorScheme) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        fontFamily: 'PlusJakartaSans',
-        fontSize: 26,
+        fontFamily: isGoldenHour ? 'PlayfairDisplay' : 'PlusJakartaSans',
+        fontSize: isGoldenHour ? 28 : 26,
         fontWeight: FontWeight.w800,
         color: tokens.textPrimary,
         letterSpacing: -0.5,

@@ -328,32 +328,92 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final showQueries = _suggestions.isNotEmpty || _activeQuery.isEmpty;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final tokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n!.search)),
+      appBar: isGoldenHour ? null : AppBar(title: Text(context.l10n!.search)),
       body: SingleChildScrollView(
-        padding: commonSingleChildScrollViewPadding,
+        padding: isGoldenHour
+            ? EdgeInsets.zero
+            : commonSingleChildScrollViewPadding,
         child: Column(
           children: [
-            CustomSearchBar(
-              loadingProgressNotifier: _loading,
-              controller: _searchBar,
-              focusNode: _inputNode,
-              labelText: '${context.l10n!.search}...',
-              onChanged: _onChanged,
-              onSubmitted: (_) => _submit(),
+            if (isGoldenHour)
+              SizedBox(
+                height: 158,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(
+                      'assets/images/gh_search_hero.png',
+                      fit: BoxFit.cover,
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            tokens!.background.withValues(alpha: 0.35),
+                            tokens.background,
+                          ],
+                        ),
+                      ),
+                    ),
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              context.l10n!.search,
+                              style: TextStyle(
+                                fontFamily: 'PlayfairDisplay',
+                                color: tokens.textPrimary,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: isGoldenHour
+                  ? commonSingleChildScrollViewPadding
+                  : EdgeInsets.zero,
+              child: Column(
+                children: [
+                  CustomSearchBar(
+                    loadingProgressNotifier: _loading,
+                    controller: _searchBar,
+                    focusNode: _inputNode,
+                    labelText: '${context.l10n!.search}...',
+                    onChanged: _onChanged,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  if (isMusicUniverse && !showQueries)
+                    _buildMusicUniverseFilterChips(context),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: showQueries
+                        ? _buildQueries()
+                        : _buildResults(context, primaryColor),
+                  ),
+                  const MiniPlayerBottomSpace(),
+                ],
+              ),
             ),
-            if (isMusicUniverse && !showQueries)
-              _buildMusicUniverseFilterChips(context),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: showQueries
-                  ? _buildQueries()
-                  : _buildResults(context, primaryColor),
-            ),
-            const MiniPlayerBottomSpace(),
           ],
         ),
       ),
@@ -432,8 +492,7 @@ class _SearchPageState extends State<SearchPage> {
     final l10n = context.l10n!;
     final results = _results;
 
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final filter = isMusicUniverse ? _selectedFilterIndex : 0;
 
     return Column(

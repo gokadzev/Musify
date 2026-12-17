@@ -134,9 +134,13 @@ class SettingsPage extends StatelessWidget {
         ValueListenableBuilder<InterfaceStyle>(
           valueListenable: interfaceStyleNotifier,
           builder: (_, style, __) {
-            final label = style == InterfaceStyle.musicUniverse
-                ? context.l10n!.interfaceStyleMusicUniverse
-                : context.l10n!.interfaceStyleOriginal;
+            final label = switch (style) {
+              InterfaceStyle.original => context.l10n!.interfaceStyleOriginal,
+              InterfaceStyle.musicUniverse =>
+                context.l10n!.interfaceStyleMusicUniverse,
+              InterfaceStyle.goldenHour =>
+                context.l10n!.interfaceStyleGoldenHour,
+            };
             return CustomBar(
               context.l10n!.interfaceStyle,
               FluentIcons.sparkle_24_regular,
@@ -791,14 +795,20 @@ class SettingsPage extends StatelessWidget {
   }
 
   void _showInterfaceStylePicker(BuildContext context) {
-    final styles = [InterfaceStyle.original, InterfaceStyle.musicUniverse];
+    final styles = [
+      InterfaceStyle.original,
+      InterfaceStyle.musicUniverse,
+      InterfaceStyle.goldenHour,
+    ];
     final styleNames = [
       context.l10n!.interfaceStyleOriginal,
       context.l10n!.interfaceStyleMusicUniverse,
+      context.l10n!.interfaceStyleGoldenHour,
     ];
     final styleIcons = [
       FluentIcons.app_generic_24_regular,
       FluentIcons.sparkle_24_regular,
+      FluentIcons.weather_sunny_24_regular,
     ];
 
     Widget buildStyleBar(int index) {

@@ -82,8 +82,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final playlistHeight = MediaQuery.sizeOf(context).height * 0.25 / 1.1;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return Scaffold(
@@ -179,8 +178,7 @@ class _HomePageState extends State<HomePage> {
         : context.l10n!.suggestedPlaylists;
     final itemsNumber = playlists.length.clamp(0, recommendedCubesNumber);
     final isLargeScreen = MediaQuery.of(context).size.width > 480;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
 
     return Column(
       children: [
@@ -343,8 +341,9 @@ class _HomePageState extends State<HomePage> {
           Localizations.localeOf(context),
           currentMonthKey,
         );
-        final isMusicUniverse =
-            interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+        final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+        final isGoldenHour =
+            interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
         final colorScheme = Theme.of(context).colorScheme;
 
         final recapContent = Column(
@@ -386,6 +385,90 @@ class _HomePageState extends State<HomePage> {
             const WrappedButton(),
           ],
         );
+
+        if (isGoldenHour) {
+          final tokens = MusicUniverseTokens.of(context);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: MuSurfaceCard(
+              padding: EdgeInsets.zero,
+              onTap: () => context.push('/home/timeMachine'),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.horizontal(
+                      left: Radius.circular(tokens.cardRadius),
+                    ),
+                    child: Image.asset(
+                      'assets/images/gh_time_machine.png',
+                      width: 118,
+                      height: 126,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            context.l10n!.timeMachine.toUpperCase(),
+                            style: TextStyle(
+                              color: tokens.primaryAccent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.l10n!.listeningStats,
+                            style: TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              color: tokens.textPrimary,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$displayMinutes min · $periodLabel',
+                            style: TextStyle(
+                              color: tokens.textSecondary,
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: tokens.cardBorder),
+                      ),
+                      child: Icon(
+                        FluentIcons.arrow_right_24_regular,
+                        color: tokens.textPrimary,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
 
         if (isMusicUniverse) {
           return Padding(
@@ -450,14 +533,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildMusicUniverseHero(BuildContext context) {
-    if (interfaceStyleNotifier.value != InterfaceStyle.musicUniverse) {
+    if (!interfaceStyleNotifier.value.isThemed) {
       return const SizedBox.shrink();
     }
     final tokens = MusicUniverseTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final heroAsset = isLight
-        ? 'assets/images/mu_hero_light.png'
-        : 'assets/images/mu_hero_dark.png';
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final isLight =
+        !isGoldenHour && Theme.of(context).brightness == Brightness.light;
+    final heroAsset = isGoldenHour
+        ? 'assets/images/gh_hero.png'
+        : (isLight
+              ? 'assets/images/mu_hero_light.png'
+              : 'assets/images/mu_hero_dark.png');
 
     return Column(
       children: [
@@ -530,8 +618,11 @@ class _HomePageState extends State<HomePage> {
                                       Text(
                                         _greetingLabel(context),
                                         style: TextStyle(
+                                          fontFamily: isGoldenHour
+                                              ? 'PlayfairDisplay'
+                                              : null,
                                           color: tokens.textPrimary,
-                                          fontSize: 22,
+                                          fontSize: isGoldenHour ? 26 : 22,
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: -0.5,
                                         ),

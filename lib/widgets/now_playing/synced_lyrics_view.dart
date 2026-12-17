@@ -199,8 +199,7 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
 
   Widget _buildLine(int index, LyricLine line, Color baseColor) {
     final isActive = index == _activeIndex;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     final textWidget = AnimatedDefaultTextStyle(

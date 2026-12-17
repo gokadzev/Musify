@@ -25,11 +25,14 @@
 /// either interface style with any brightness preference.
 enum InterfaceStyle {
   original('original'),
-  musicUniverse('musicUniverse');
+  musicUniverse('musicUniverse'),
+  goldenHour('goldenHour');
 
   const InterfaceStyle(this.storageKey);
 
   final String storageKey;
+
+  bool get isThemed => this != original;
 }
 
 /// Parses a persisted Hive value into an [InterfaceStyle].

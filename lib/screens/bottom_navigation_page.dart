@@ -82,8 +82,7 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
             builder: (context, constraints) {
               final isLargeScreen = MediaQuery.of(context).size.width >= 600;
               final items = _getNavigationItems(isOfflineMode);
-              final isMusicUniverse =
-                  interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+              final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
               final muTokens = isMusicUniverse
                   ? MusicUniverseTokens.of(context)
                   : null;

@@ -67,8 +67,7 @@ class NowPlayingArtwork extends StatelessWidget {
         : screenWidth * 0.65;
 
     const borderRadius = 24.0;
-    final isMusicUniverse =
-        interfaceStyleNotifier.value == InterfaceStyle.musicUniverse;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
     final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return FlipCard(

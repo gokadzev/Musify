@@ -103,6 +103,26 @@ class MusicUniverseTokens extends ThemeExtension<MusicUniverseTokens> {
     controlRadius: 14,
   );
 
+  static const goldenHour = MusicUniverseTokens(
+    background: Color(0xFF0A171A),
+    surface: Color(0xFF0E2024),
+    surfaceElevated: Color(0xFF142B30),
+    cardSurface: Color(0xFF112328),
+    cardBorder: Color(0xFF26454C),
+    primaryAccent: Color(0xFFF27D32),
+    secondaryAccent: Color(0xFFE85D22),
+    onAccent: Color(0xFF140B06),
+    textPrimary: Color(0xFFF5EFE6),
+    textSecondary: Color(0xFF9DB2B5),
+    divider: Color(0xFF1F383E),
+    heroGradientStart: Color(0xFF1D353A),
+    heroGradientEnd: Color(0xFF2B1D14),
+    accentGradientStart: Color(0xFFF59E42),
+    accentGradientEnd: Color(0xFFE05A1E),
+    cardRadius: 20,
+    controlRadius: 14,
+  );
+
   static MusicUniverseTokens of(BuildContext context) {
     final ext = Theme.of(context).extension<MusicUniverseTokens>();
     if (ext != null) return ext;

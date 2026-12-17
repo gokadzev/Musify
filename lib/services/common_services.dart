@@ -682,15 +682,40 @@ Future<List<Map<String, int>>> getSkipSegments(String id) async {
   }
 }
 
+final RegExp _nonSongTitlePattern = RegExp(
+  r'\b(cover|karaoke|reaction|reacts|tutorial|slowed|reverb|8d|nightcore|mashup|unplugged|teaser|trailer|making of|behind the scenes|ringtone|concert|live at|live performance|dance cover|piano cover|guitar cover|drum cover|vocal cover)\b|#shorts',
+  caseSensitive: false,
+);
+
 bool _looksLikeSingleSong(Video video) {
   if (video.isLive) return false;
+  if (_nonSongTitlePattern.hasMatch(video.title)) return false;
   final duration = video.duration;
   // Unknown length: keep it, rather than drop every candidate.
   if (duration == null) return true;
   return duration >= _autoPickMinDuration && duration <= _autoPickMaxDuration;
 }
 
-/// The first song related to [songYtId] whose ytid is not in [excludedYtIds].
+Set<String> _buildUserTasteArtists() {
+  final artists = <String>{};
+  void collect(List songs) {
+    for (final s in songs.take(40)) {
+      if (s is Map) {
+        final artist = s['artist']?.toString().trim().toLowerCase();
+        if (artist != null && artist.isNotEmpty) {
+          artists.add(artist);
+        }
+      }
+    }
+  }
+
+  collect(userLikedSongsList.value);
+  collect(userRecentlyPlayed.value);
+  return artists;
+}
+
+/// Picks the best-scoring song related to [songYtId] whose ytid is not in
+/// [excludedYtIds], filtering out covers/scrap and weighting by user taste.
 Future<Map<String, dynamic>?> getSimilarSong(
   String songYtId, {
   Set<String> excludedYtIds = const {},
@@ -698,14 +723,45 @@ Future<Map<String, dynamic>?> getSimilarSong(
   try {
     final song = await ytClient.videos.get(songYtId);
     final relatedSongs = await ytClient.videos.getRelatedVideos(song) ?? [];
+    if (relatedSongs.isEmpty) return null;
 
-    for (final video in relatedSongs) {
+    final tasteArtists = _buildUserTasteArtists();
+    final seedAuthor = song.author.trim().toLowerCase();
+
+    Map<String, dynamic>? bestCandidate;
+    var bestScore = -1.0;
+
+    final total = relatedSongs.length;
+    for (var i = 0; i < total; i++) {
+      final video = relatedSongs[i];
       if (!_looksLikeSingleSong(video)) continue;
       final candidate = returnSongLayout(0, video);
-      if (!excludedYtIds.contains(candidate['ytid']?.toString())) {
-        return candidate;
+      final id = candidate['ytid']?.toString();
+      if (id == null || excludedYtIds.contains(id)) continue;
+
+      final rankScore = 1.0 - (i / total);
+      final authorLower = video.author.trim().toLowerCase();
+      var tasteBoost = 0.0;
+      if (tasteArtists.any(
+        (a) => authorLower.contains(a) || a.contains(authorLower),
+      )) {
+        tasteBoost += 0.55;
+      } else if (seedAuthor.isNotEmpty && authorLower == seedAuthor) {
+        tasteBoost += 0.25;
+      }
+      if (authorLower.endsWith('- topic') ||
+          authorLower.contains('vevo') ||
+          authorLower.contains('official')) {
+        tasteBoost += 0.20;
+      }
+
+      final score = rankScore + tasteBoost;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidate = candidate;
       }
     }
+    return bestCandidate;
   } catch (e, stackTrace) {
     logger.log(
       'Error while fetching next similar song:',
