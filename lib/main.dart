@@ -309,7 +309,10 @@ Future<void> initialisation() async {
     final docsDir = (await getApplicationDocumentsDirectory()).path;
     applicationDirPath = '$docsDir/Musify';
     localFilesCacheDirPath = (await getTemporaryDirectory()).path;
-    final migrate = await needsStorageMigration(applicationDirPath);
+    final migrate = await needsStorageMigration(
+      oldDir: docsDir,
+      newDir: applicationDirPath,
+    );
     if (migrate) {
       await migrateLegacyBoxFiles(oldDir: docsDir, newDir: applicationDirPath);
     }

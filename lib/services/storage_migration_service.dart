@@ -11,15 +11,28 @@ import 'package:path/path.dart' as p;
 const _boxNames = ['settings', 'user', 'userNoBackup', 'cache'];
 const _markerName = '.storage_migrated';
 
-Future<bool> needsStorageMigration(String newDir) async =>
-    !await File(p.join(newDir, _markerName)).exists();
+Future<bool> needsStorageMigration({
+  required String oldDir,
+  required String newDir,
+}) async {
+  if (p.equals(oldDir, newDir)) return false;
+  if (!await File(p.join(newDir, _markerName)).exists()) return true;
+
+  for (final name in _boxNames) {
+    final fileName = '${name.toLowerCase()}.hive';
+    if (await File(p.join(oldDir, fileName)).exists()) return true;
+  }
+  return false;
+}
 
 /// Step 1: run BEFORE Hive.init. Moves the box files from the old folder.
 Future<void> migrateLegacyBoxFiles({
   required String oldDir,
   required String newDir,
 }) async {
-  if (p.equals(oldDir, newDir)) return;
+  if (!await needsStorageMigration(oldDir: oldDir, newDir: newDir)) return;
+  final marker = File(p.join(newDir, _markerName));
+  if (await marker.exists()) await marker.delete();
   await Directory(newDir).create(recursive: true);
 
   for (final name in _boxNames) {
@@ -29,18 +42,28 @@ Future<void> migrateLegacyBoxFiles({
     final target = File(p.join(newDir, fileName));
     try {
       if (!await source.exists()) continue;
+      File? backup;
       if (await target.exists()) {
-        // Never overwrite: the old file stays in place for manual recovery.
-        logger.log('Storage migration: $fileName exists in both places');
-        continue;
+        backup = await _moveExistingTarget(target);
+        logger.log(
+          'Storage migration: preserved existing $fileName at ${backup.path}',
+        );
       }
-      await _moveFile(source, target);
+      try {
+        await _moveFile(source, target);
+      } catch (_) {
+        if (backup != null && !await target.exists()) {
+          await backup.rename(target.path);
+        }
+        rethrow;
+      }
     } catch (e, stackTrace) {
       logger.log(
         'Storage migration: could not move $fileName',
         error: e,
         stackTrace: stackTrace,
       );
+      Error.throwWithStackTrace(e, stackTrace);
     }
   }
 }
@@ -111,8 +134,19 @@ Future<bool> _relocate(
       error: e,
       stackTrace: stackTrace,
     );
-    return false;
+    Error.throwWithStackTrace(e, stackTrace);
   }
+}
+
+Future<File> _moveExistingTarget(File target) async {
+  final basePath = '${target.path}.pre-migration';
+  var backupPath = basePath;
+  var suffix = 1;
+  while (await File(backupPath).exists()) {
+    backupPath = '$basePath.$suffix';
+    suffix++;
+  }
+  return target.rename(backupPath);
 }
 
 Future<void> _moveFile(File source, File target) async {
