@@ -21,6 +21,9 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 
 class CustomSearchBar extends StatelessWidget {
   const CustomSearchBar({
@@ -49,6 +52,10 @@ class CustomSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isThemed = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final tokens = isThemed ? MusicUniverseTokens.of(context) : null;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -57,9 +64,25 @@ class CustomSearchBar extends StatelessWidget {
         focusNode: focusNode,
         hintText: labelText,
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: WidgetStatePropertyAll(cs.surfaceContainerHigh),
+        backgroundColor: WidgetStatePropertyAll(
+          isThemed
+              ? tokens!.cardSurface.withValues(alpha: 0.92)
+              : cs.surfaceContainerHigh,
+        ),
+        side: isThemed
+            ? WidgetStatePropertyAll(
+                BorderSide(
+                  color: isGoldenHour
+                      ? tokens!.primaryAccent.withValues(alpha: 0.8)
+                      : tokens!.cardBorder,
+                  width: isGoldenHour ? 1.5 : 1.0,
+                ),
+              )
+            : null,
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(isThemed ? 26 : 16),
+          ),
         ),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 16),
@@ -67,7 +90,7 @@ class CustomSearchBar extends StatelessWidget {
         textInputAction: TextInputAction.search,
         leading: Icon(
           FluentIcons.search_24_regular,
-          color: cs.onSurfaceVariant,
+          color: isGoldenHour ? tokens!.textPrimary : cs.onSurfaceVariant,
           size: 22,
         ),
         onChanged: onChanged,

@@ -27,6 +27,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/marquee.dart';
 import 'package:musify/widgets/song_artwork.dart';
 import 'package:rxdart/rxdart.dart';
@@ -133,6 +136,10 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final metadata = widget.metadata;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -149,12 +156,39 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
           height: MiniPlayer.playerHeight,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(MiniPlayer._borderRadius),
+            color: isGoldenHour
+                ? null
+                : (isMusicUniverse
+                      ? muTokens!.surfaceElevated
+                      : colorScheme.surfaceContainerHigh),
+            gradient: isGoldenHour
+                ? const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFF342117),
+                      Color(0xFF182426),
+                      Color(0xFF102024),
+                    ],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(
+              isGoldenHour ? 22 : MiniPlayer._borderRadius,
+            ),
+            border: isMusicUniverse
+                ? Border.all(
+                    color: isGoldenHour
+                        ? muTokens!.primaryAccent.withValues(alpha: 0.45)
+                        : muTokens!.cardBorder,
+                  )
+                : null,
             boxShadow: [
               BoxShadow(
-                color: colorScheme.shadow.withValues(alpha: 0.08),
-                blurRadius: 8,
+                color: (isMusicUniverse
+                        ? muTokens!.primaryAccent
+                        : colorScheme.shadow)
+                    .withValues(alpha: isMusicUniverse ? 0.14 : 0.08),
+                blurRadius: isMusicUniverse ? 14 : 8,
                 offset: const Offset(0, 2),
               ),
             ],

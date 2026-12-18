@@ -902,7 +902,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }
 
   /// Queues one similar song when the current song is the last of the queue.
-  Future<void> _backgroundAddSongsToQueue() async {
+  Future<void> _backgroundAddSongsToQueue({
+    bool allowWhenCompleted = false,
+  }) async {
     // Repeat modes keep the queue cycling, so extending it would corrupt it.
     if (offlineMode.value ||
         hasNext ||
@@ -922,7 +924,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         if (song['ytid'] != null) knownYtids.add(song['ytid'].toString());
       }
 
-      final recommended =
+      var recommended =
           await getSimilarSong(baseYtid, excludedYtIds: knownYtids).timeout(
             const Duration(seconds: 10),
             onTimeout: () {
@@ -931,9 +933,22 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             },
           );
 
+      if (recommended == null) {
+        final fallbackSongs = await getRecommendedSongs();
+        for (final candidate in fallbackSongs) {
+          if (candidate is Map) {
+            final cid = candidate['ytid']?.toString();
+            if (cid != null && cid.isNotEmpty && !knownYtids.contains(cid)) {
+              recommended = Map<String, dynamic>.from(candidate);
+              break;
+            }
+          }
+        }
+      }
+
       // The user may have skipped, paused or extended the queue meanwhile.
       final isStillRelevant =
-          audioPlayer.playing &&
+          (audioPlayer.playing || allowWhenCompleted) &&
           !hasNext &&
           _getCurrentSongForRecommendations()?['ytid']?.toString() == baseYtid;
       if (recommended == null || !isStillRelevant) return;
@@ -2526,8 +2541,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         await _playFromQueue(0, playWhenReady: playWhenReady);
       } else if (playNextSongAutomatically.value &&
           _currentLoadingIndex == -1) {
-        // At end of queue with auto-play enabled - trigger background fetch
-        unawaited(_backgroundAddSongsToQueue());
+        // At end of queue with auto-play enabled: find a supported song and play it.
+        await _backgroundAddSongsToQueue(allowWhenCompleted: true);
+        if (index < _queueList.length - 1) {
+          await _playFromQueue(index + 1, playWhenReady: playWhenReady);
+        } else if (audioPlayer.processingState != ProcessingState.completed) {
+          await stop();
+        }
       } else {
         if (audioPlayer.processingState != ProcessingState.completed) {
           await stop();

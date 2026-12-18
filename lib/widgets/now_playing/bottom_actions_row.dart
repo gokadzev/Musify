@@ -28,6 +28,8 @@ import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/flutter_bottom_sheet.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/mediaitem.dart';
@@ -244,11 +246,38 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
           ],
         ];
 
+        final isThemed = interfaceStyleNotifier.value.isThemed;
+        final isGoldenHour =
+            interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+        final tokens = isThemed ? MusicUniverseTokens.of(context) : null;
+
         return Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(20),
+            color: isGoldenHour
+                ? null
+                : (isThemed
+                      ? tokens!.surfaceElevated
+                      : colorScheme.surfaceContainerHigh),
+            gradient: isGoldenHour
+                ? const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFF281F1A),
+                      Color(0xFF132226),
+                      Color(0xFF101D21),
+                    ],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(isThemed ? 26 : 20),
+            border: isThemed
+                ? Border.all(
+                    color: isGoldenHour
+                        ? tokens!.primaryAccent.withValues(alpha: 0.42)
+                        : tokens!.cardBorder,
+                  )
+                : null,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -305,6 +334,35 @@ class _BottomActionsRowState extends State<BottomActionsRow> {
     required VoidCallback onPressed,
     String? tooltip,
   }) {
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    if (isGoldenHour && tooltip != null) {
+      final tokens = MusicUniverseTokens.of(context);
+      return InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: tokens.textPrimary, size: size * 0.92),
+              const SizedBox(height: 3),
+              Text(
+                tooltip,
+                style: TextStyle(
+                  color: tokens.textSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return IconButton(
       icon: Icon(icon, color: colorScheme.onSurfaceVariant),
       iconSize: size,

@@ -34,6 +34,8 @@ import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
@@ -432,80 +434,136 @@ class _SongBarState extends State<SongBar> {
     final plays = widget.showPlayTime
         ? _listeningCountLabel()
         : widget.playCount;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
-    return Material(
-      color: widget.backgroundColor ?? colorScheme.surfaceContainerLow,
-      borderRadius: widget.borderRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _handleSongTap,
-        child: Padding(
-          padding:
-              widget.barPadding ??
-              const EdgeInsetsDirectional.symmetric(
-                vertical: 10,
-                horizontal: 12,
-              ),
-          child: Row(
-            children: [
-              if (widget.rank != null) ...[
-                SizedBox(
-                  width: 28,
-                  child: Text(
-                    '${widget.rank}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colorScheme.primary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
+    Widget buildTile(bool isPlayingThis) {
+      final useActiveAmber = isGoldenHour && isPlayingThis;
+      return Material(
+        color: Colors.transparent,
+        borderRadius: isMusicUniverse
+            ? BorderRadius.circular(16)
+            : widget.borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: isMusicUniverse
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: useActiveAmber
+                      ? null
+                      : (widget.backgroundColor ?? muTokens!.cardSurface),
+                  gradient: useActiveAmber
+                      ? const LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            Color(0xFF66361A),
+                            Color(0xFF2B221D),
+                            Color(0xFF112328),
+                          ],
+                        )
+                      : null,
+                  border: Border.all(
+                    color: useActiveAmber
+                        ? muTokens!.primaryAccent
+                        : muTokens!.cardBorder,
+                    width: useActiveAmber ? 1.2 : 1.0,
+                  ),
+                )
+              : BoxDecoration(
+                  color:
+                      widget.backgroundColor ?? colorScheme.surfaceContainerLow,
+                  borderRadius: widget.borderRadius,
+                ),
+          child: InkWell(
+            onTap: _handleSongTap,
+            child: Padding(
+              padding:
+                  widget.barPadding ??
+                  const EdgeInsetsDirectional.symmetric(
+                    vertical: 10,
+                    horizontal: 12,
+                  ),
+              child: Row(
+                children: [
+                  if (widget.rank != null) ...[
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${widget.rank}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colorScheme.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+
+                  _buildAlbumArt(colorScheme),
+                  const SizedBox(width: 14),
+
+                  Expanded(
+                    child: _SongInfo(
+                      title: _songTitle,
+                      artist: _songArtist,
+                      plays: plays,
+                      colorScheme: colorScheme,
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-              ],
 
-              _buildAlbumArt(colorScheme),
-              const SizedBox(width: 14),
-
-              Expanded(
-                child: _SongInfo(
-                  title: _songTitle,
-                  artist: _songArtist,
-                  plays: plays,
-                  colorScheme: colorScheme,
-                ),
+                  if (widget.onAdd != null)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        FluentIcons.add_circle_24_regular,
+                        color: colorScheme.primary,
+                      ),
+                      tooltip: context.l10n!.addToPlaylist,
+                      onPressed: widget.onAdd,
+                    )
+                  else
+                    OverflowMenuButton<String>(
+                      onSelected: (value) => _handleSongMenuAction(
+                        context: context,
+                        value: value,
+                        song: widget.song,
+                        ytid: _ytid,
+                        songLikeStatus: _songLikeStatus,
+                        songOfflineStatus: _songOfflineStatus,
+                        songDownloadStatus: _songDownloadStatus,
+                        onRemove: widget.onRemove,
+                        onRename: () => _handleRenameSong(context),
+                      ),
+                      itemBuilder: (context) =>
+                          _buildMenuItems(context, colorScheme),
+                    ),
+                ],
               ),
-
-              if (widget.onAdd != null)
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    FluentIcons.add_circle_24_regular,
-                    color: colorScheme.primary,
-                  ),
-                  tooltip: context.l10n!.addToPlaylist,
-                  onPressed: widget.onAdd,
-                )
-              else
-                OverflowMenuButton<String>(
-                  onSelected: (value) => _handleSongMenuAction(
-                    context: context,
-                    value: value,
-                    song: widget.song,
-                    ytid: _ytid,
-                    songLikeStatus: _songLikeStatus,
-                    songOfflineStatus: _songOfflineStatus,
-                    songDownloadStatus: _songDownloadStatus,
-                    onRemove: widget.onRemove,
-                    onRename: () => _handleRenameSong(context),
-                  ),
-                  itemBuilder: (context) =>
-                      _buildMenuItems(context, colorScheme),
-                ),
-            ],
+            ),
           ),
         ),
-      ),
+      );
+    }
+
+    if (!isMusicUniverse) return buildTile(false);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: isGoldenHour && _ytid.isNotEmpty
+          ? StreamBuilder<String?>(
+              stream: audioHandler.mediaItem
+                  .map((m) => m?.extras?['ytid']?.toString())
+                  .distinct(),
+              initialData: audioHandler.mediaItem.value?.extras?['ytid']
+                  ?.toString(),
+              builder: (context, snap) => buildTile(snap.data == _ytid),
+            )
+          : buildTile(false),
     );
   }
 

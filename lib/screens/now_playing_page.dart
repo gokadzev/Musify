@@ -23,6 +23,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/now_playing/bottom_actions_row.dart';
 import 'package:musify/widgets/now_playing/now_playing_artwork.dart';
@@ -53,61 +56,159 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         : 44.0;
     final miniIconSize = screenWidth < 360 ? 18.0 : 22.0;
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(
-        child: StreamBuilder<MediaItem?>(
-          stream: audioHandler.mediaItem,
-          builder: (context, snapshot) {
-            if (snapshot.data == null || !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final metadata = snapshot.data!;
-            return Column(
-              children: [
-                _buildAppBar(context, colorScheme),
-                Expanded(
-                  child: isLargeScreen
-                      ? _DesktopLayout(
-                          metadata: metadata,
-                          size: size,
-                          adjustedIconSize: baseIconSize,
-                          adjustedMiniIconSize: miniIconSize,
-                          lyricsController: _lyricsController,
-                        )
-                      : _MobileLayout(
-                          metadata: metadata,
-                          size: size,
-                          adjustedIconSize: baseIconSize,
-                          adjustedMiniIconSize: miniIconSize,
-                          isLargeScreen: isLargeScreen,
-                          lyricsController: _lyricsController,
-                        ),
-                ),
-              ],
-            );
-          },
-        ),
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+
+    final body = SafeArea(
+      child: StreamBuilder<MediaItem?>(
+        stream: audioHandler.mediaItem,
+        builder: (context, snapshot) {
+          if (snapshot.data == null || !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final metadata = snapshot.data!;
+          return Column(
+            children: [
+              _buildAppBar(context, colorScheme, muTokens),
+              Expanded(
+                child: isLargeScreen
+                    ? _DesktopLayout(
+                        metadata: metadata,
+                        size: size,
+                        adjustedIconSize: baseIconSize,
+                        adjustedMiniIconSize: miniIconSize,
+                        lyricsController: _lyricsController,
+                      )
+                    : _MobileLayout(
+                        metadata: metadata,
+                        size: size,
+                        adjustedIconSize: baseIconSize,
+                        adjustedMiniIconSize: miniIconSize,
+                        isLargeScreen: isLargeScreen,
+                        lyricsController: _lyricsController,
+                      ),
+              ),
+            ],
+          );
+        },
       ),
+    );
+
+    return Scaffold(
+      backgroundColor: isMusicUniverse
+          ? muTokens!.background
+          : colorScheme.surface,
+      body: isMusicUniverse
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                if (isGoldenHour) ...[
+                  Image.asset(
+                    'assets/images/gh_hero.png',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.48, 1.0],
+                        colors: [
+                          muTokens!.background.withValues(alpha: 0.55),
+                          muTokens.background.withValues(alpha: 0.88),
+                          muTokens.background,
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.45, 1.0],
+                        colors: [
+                          muTokens!.heroGradientStart,
+                          muTokens.background,
+                          muTokens.background,
+                        ],
+                      ),
+                    ),
+                  ),
+                body,
+              ],
+            )
+          : body,
     );
   }
 
-  Widget _buildAppBar(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildAppBar(
+    BuildContext context,
+    ColorScheme colorScheme,
+    MusicUniverseTokens? muTokens,
+  ) {
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
           IconButton(
-            iconSize: 26,
+            iconSize: 24,
             icon: const Icon(FluentIcons.chevron_down_24_regular),
             style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              backgroundColor:
+                  muTokens?.surfaceElevated.withValues(alpha: 0.78) ??
+                  colorScheme.surfaceContainerHighest,
+              side: muTokens != null
+                  ? BorderSide(color: muTokens.cardBorder)
+                  : null,
+              shape: const CircleBorder(),
             ),
             onPressed: () => Navigator.pop(context),
           ),
+          if (isGoldenHour && muTokens != null) ...[
+            const Spacer(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 5; i++) ...[
+                  Container(
+                    width: 3,
+                    height: const [9.0, 18.0, 12.0, 20.0, 10.0][i],
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(2),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          muTokens.accentGradientStart,
+                          muTokens.accentGradientEnd,
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (i < 4) const SizedBox(width: 2.5),
+                ],
+                const SizedBox(width: 8),
+                Text(
+                  'Musify.',
+                  style: TextStyle(
+                    fontFamily: 'PlayfairDisplay',
+                    color: muTokens.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            const SizedBox(width: 48),
+          ],
         ],
       ),
     );
