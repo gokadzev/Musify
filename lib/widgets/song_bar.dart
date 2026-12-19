@@ -30,6 +30,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
@@ -49,6 +50,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   required ValueListenable<bool> songOfflineStatus,
   required ValueNotifier<bool> songDownloadStatus,
   required bool showQueueActions,
+  String ytid = '',
   bool isRecentSong = false,
   bool canRename = false,
   bool canRemove = false,
@@ -136,6 +138,24 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         value: 'remove_from_recents',
         icon: FluentIcons.delete_24_regular,
         label: removeFromRecentlyPlayedText,
+        colorScheme: colorScheme,
+      ),
+    if (sponsorBlockSupport.value &&
+        ytid.isNotEmpty &&
+        !isLocalSongId(ytid) &&
+        !sponsorBlockExcludedSongs.value.contains(ytid))
+      buildPopupMenuItem<String>(
+        value: 'sponsor_block_exclude',
+        icon: FluentIcons.cut_24_regular,
+        label: l10n.sponsorBlockExcludeSong,
+        colorScheme: colorScheme,
+      ),
+    if (sponsorBlockSupport.value &&
+        sponsorBlockExcludedSongs.value.contains(ytid))
+      buildPopupMenuItem<String>(
+        value: 'sponsor_block_include',
+        icon: FluentIcons.cut_24_regular,
+        label: l10n.sponsorBlockIncludeSong,
         colorScheme: colorScheme,
       ),
     if (!offlineMode.value || songOfflineStatus.value)
@@ -236,6 +256,19 @@ Future<void> _handleSongMenuAction({
         await removeFromRecentlyPlayed(ytid);
       } catch (e) {
         logger.log('Error removing from recently played', error: e);
+      }
+      break;
+    case 'sponsor_block_exclude':
+    case 'sponsor_block_include':
+      final excluded = value == 'sponsor_block_exclude';
+      await setSponsorBlockExcluded(ytid, excluded);
+      if (context.mounted) {
+        showToast(
+          context,
+          excluded
+              ? context.l10n!.sponsorBlockSongExcluded
+              : context.l10n!.sponsorBlockSongIncluded,
+        );
       }
       break;
     case 'offline':
@@ -652,6 +685,7 @@ class _SongBarState extends State<SongBar> {
       songOfflineStatus: _songOfflineStatus,
       songDownloadStatus: _songDownloadStatus,
       showQueueActions: widget.showQueueActions,
+      ytid: _ytid,
       isRecentSong: widget.isRecentSong == true,
       canRename: canRename,
       canRemove: widget.onRemove != null,

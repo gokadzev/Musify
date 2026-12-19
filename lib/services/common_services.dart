@@ -20,7 +20,6 @@
  */
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -39,6 +38,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/map_utils.dart';
+import 'package:musify/utilities/sponsor_block_utils.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _autoPickMaxDuration = Duration(minutes: 8);
@@ -620,41 +620,10 @@ Future<List<String>> getSearchSuggestions(String query) async {
   return suggestions;
 }
 
-List<Map<String, int>> _mergeSkipSegments(List<Map<String, int>> segments) {
-  final sorted = [...segments]
-    ..sort((a, b) => a['start']!.compareTo(b['start']!));
-  final merged = <Map<String, int>>[];
-  for (final segment in sorted) {
-    if (segment['end']! <= segment['start']!) continue;
-    if (merged.isNotEmpty && segment['start']! <= merged.last['end']!) {
-      merged.last['end'] = max(merged.last['end']!, segment['end']!);
-    } else {
-      merged.add({...segment});
-    }
-  }
-  return merged;
-}
-
-Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {
-  final res = await ProxyManager().getProxiedResponse(
-    Uri(
-      scheme: 'https',
-      host: 'sponsor.ajay.app',
-      path: '/api/skipSegments',
-      queryParameters: {
-        'videoID': id,
-        'category': [
-          'sponsor',
-          'selfpromo',
-          'interaction',
-          'intro',
-          'outro',
-          'music_offtopic',
-        ],
-        'actionType': 'skip',
-      },
-    ),
-  );
+/// Every SponsorBlock segment of [id], in all categories, as
+/// `{start, end, category}` maps.
+Future<List<Map<String, dynamic>>> _fetchSkipSegments(String id) async {
+  final res = await ProxyManager().getProxiedResponse(buildSkipSegmentsUri(id));
   // 404 is how the API answers "this video has no segments", so it is a real
   // empty result and safe to remember. Any other non-200 is a failure, and
   // throwing keeps it from being stored as a confirmed "no segments".
@@ -663,23 +632,42 @@ Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {
     throw HttpException('SponsorBlock responded ${res.statusCode} for $id');
   }
 
-  final data = jsonDecode(res.body) as List;
-  return _mergeSkipSegments([
-    for (final obj in data)
-      {
-        'start': (obj['segment'].first as num).floor(),
-        'end': (obj['segment'].last as num).ceil(),
-      },
-  ]);
+  return parseSkipSegments(res.body);
 }
 
+/// The ranges of [id] to skip, in the categories the user chose.
 Future<List<Map<String, int>>> getSkipSegments(String id) async {
   try {
-    return await _fetchSkipSegments(id);
+    return segmentsToSkip(
+      await _fetchSkipSegments(id),
+      sponsorBlockCategoriesSetting.value,
+    );
   } catch (e, stackTrace) {
     logger.log('Error in getSkipSegments', error: e, stackTrace: stackTrace);
     return [];
   }
+}
+
+/// Whether SponsorBlock should cut [ytid]: it is turned on, and the song was
+/// not excluded from it.
+bool shouldApplySponsorBlock(String? ytid) =>
+    sponsorBlockSupport.value &&
+    !(ytid != null && sponsorBlockExcludedSongs.value.contains(ytid));
+
+/// Excludes [ytid] from SponsorBlock, or includes it again.
+Future<void> setSponsorBlockExcluded(String ytid, bool excluded) async {
+  final updated = {...sponsorBlockExcludedSongs.value};
+  if (excluded) {
+    updated.add(ytid);
+  } else {
+    updated.remove(ytid);
+  }
+  sponsorBlockExcludedSongs.value = updated;
+  await addOrUpdateData<List>(
+    'settings',
+    'sponsorBlockExcludedSongs',
+    updated.toList(),
+  );
 }
 
 bool _looksLikeSingleSong(Video video) {
@@ -1117,7 +1105,9 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
 Future<void> cacheSponsorBlockSegments(String ytid) async {
   try {
     if (isLocalSongId(ytid)) return;
-    if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
+    if (hasCategorizedSegments(getOfflineSongByYtid(ytid)['sponsorSegments'])) {
+      return;
+    }
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so
     // it is not mistaken for a confirmed "no segments", and is looked up again
@@ -1144,7 +1134,7 @@ Future<void> cacheSponsorBlockSegments(String ytid) async {
 
 Future<void> _storeSponsorBlockSegments(
   String ytid,
-  List<Map<String, int>> segments,
+  List<Map<String, dynamic>> segments,
 ) async {
   final index = userOfflineSongs.value.indexWhere((s) => s['ytid'] == ytid);
   // The song was removed while the lookup was in flight.
@@ -1163,12 +1153,14 @@ Future<void> _storeSponsorBlockSegments(
   );
 }
 
-/// The stored segments of a downloaded song, or null when it has none stored
-/// yet. An empty list means the song was looked up and has no segments.
+/// The ranges to skip in a downloaded song, in the categories the user chose,
+/// or null when none are stored yet, or only in the format from before
+/// categories could be chosen. An empty list means the song was looked up and
+/// has nothing to skip.
 List<Map<String, int>>? getCachedSponsorBlockSegments(String ytid) {
   final stored = getOfflineSongByYtid(ytid)['sponsorSegments'];
-  if (stored is! List) return null;
-  return [for (final segment in stored) Map<String, int>.from(segment as Map)];
+  if (!hasCategorizedSegments(stored)) return null;
+  return segmentsToSkip(stored as List, sponsorBlockCategoriesSetting.value);
 }
 
 Future<File?> _downloadAndSaveArtworkFile(String url, String filePath) async {
