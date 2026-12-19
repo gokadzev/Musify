@@ -25,6 +25,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/local_sync/sync_security.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
@@ -84,6 +85,12 @@ class ListeningStatsService {
   int get yearTotalSeconds {
     final now = _now();
     return annualTotalSecondsFromStats(_readStats(now), now);
+  }
+
+  /// The months of the recap year, as used by the annual recap and Wrapped.
+  Map<String, dynamic> get yearMonths {
+    final now = _now();
+    return annualListeningMonthsFromStats(_readStats(now), now);
   }
 
   List<String> get availableMonthKeys {
@@ -179,7 +186,7 @@ class ListeningStatsService {
     if (!wrappedEnabled.value) return;
 
     final ytid = song['ytid']?.toString();
-    if (ytid == null || ytid.isEmpty) return;
+    if (ytid == null || ytid.isEmpty || isLocalSongId(ytid)) return;
 
     _sessionSong = cloneMap(song);
     _sessionSongId = ytid;
@@ -197,7 +204,7 @@ class ListeningStatsService {
     if (song == null) return;
 
     final ytid = song['ytid']?.toString();
-    if (ytid == null || ytid.isEmpty) return;
+    if (ytid == null || ytid.isEmpty || isLocalSongId(ytid)) return;
 
     if (_sessionSongId != ytid) {
       finishListeningSession(countCurrentTick: true);

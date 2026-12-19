@@ -33,6 +33,7 @@ import 'package:musify/services/audio_service_android_auto.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/media_duration.dart';
@@ -109,6 +110,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   bool _completionEventPending = false;
   bool _completionHandlerLoadStarted = false;
   String? _lastError;
+  void Function()? onLocalFileUnavailable;
   int _consecutiveErrors = 0;
 
   // Timers and sleep-timer state.
@@ -843,13 +845,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
-  bool _canRetryPlayback() =>
-      hasNext ||
+  bool _canRetryPlayback(int index) =>
+      (index >= 0 && index + 1 < _queueList.length) ||
       (repeatNotifier.value == AudioServiceRepeatMode.all &&
           _queueList.isNotEmpty) ||
       playNextSongAutomatically.value;
 
-  void _handlePlaybackError() {
+  void _handlePlaybackError({int? failedIndex}) {
     _consecutiveErrors++;
     logger.log(
       'Playback error occurred. Consecutive errors: $_consecutiveErrors',
@@ -862,12 +864,14 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       return;
     }
 
-    if (_canRetryPlayback()) {
-      final failedSongIndex = _currentQueueIndex;
+    final retryIndex = failedIndex ?? _currentQueueIndex;
+    if (_canRetryPlayback(retryIndex)) {
+      final previousIndex = _currentQueueIndex;
+      final transition = _songTransitionCounter;
       Future.delayed(_errorRetryDelay, () {
-        // Only retry if still on the same song (user didn't manually change tracks)
-        if (_currentQueueIndex == failedSongIndex) {
-          skipToNext();
+        if (_currentQueueIndex == previousIndex &&
+            _songTransitionCounter == transition) {
+          _skipToNextFrom(retryIndex);
         }
       });
     } else {
@@ -908,7 +912,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
 
     final baseYtid = _getCurrentSongForRecommendations()?['ytid']?.toString();
-    if (baseYtid == null || baseYtid.isEmpty) return;
+    if (baseYtid == null || baseYtid.isEmpty || isLocalSongId(baseYtid)) return;
 
     try {
       final knownYtids = <String>{};
@@ -1432,16 +1436,16 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           }
         } else {
           _currentQueueIndex = previousQueueIndex;
-          if (previousMediaItem != null) {
-            mediaItem.add(previousMediaItem);
-          }
+          mediaItem.add(previousMediaItem);
           _updatePlaybackState();
-          _handlePlaybackError();
+          _handlePlaybackError(failedIndex: index);
         }
       }
     } catch (e, stackTrace) {
       logger.log('Error playing from queue', error: e, stackTrace: stackTrace);
-      _handlePlaybackError();
+      if (!_isStaleTransition(currentTransitionId)) {
+        _handlePlaybackError(failedIndex: index);
+      }
     } finally {
       // Only reset if this is still the transition that started it
       if (currentTransitionId == _currentLoadingTransitionId) {
@@ -1466,6 +1470,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             final ytid = nextSong['ytid'];
 
             if (ytid != null &&
+                !isLocalSongId(ytid) &&
                 !isSongAlreadyOffline(ytid) &&
                 !_preloadedYtIds.contains(ytid) &&
                 !_preloadingYtIds.contains(ytid)) {
@@ -1502,7 +1507,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   Future<void> _preloadSingleSongControlled(Map nextSong) async {
     final ytid = nextSong['ytid'];
-    if (ytid == null) return;
+    if (ytid == null || isLocalSongId(ytid)) return;
 
     _preloadingYtIds.add(ytid);
     _activePreloadCount++;
@@ -1917,6 +1922,16 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       }
 
       _lastError = null;
+      final local = isLocalSongId(songData['ytid']);
+      final localPlayback = local
+          ? await _resolvePlaybackSource(songData)
+          : null;
+      if (_isStaleTransition(transitionId)) return false;
+      if (local && localPlayback == null) {
+        _lastError = 'Local audio file is unavailable';
+        onLocalFileUnavailable?.call();
+        return false;
+      }
       if (audioPlayer.playing) {
         listeningStatsService.recordListeningSessionProgress(
           wasPlaying: audioPlayer.playing,
@@ -1924,7 +1939,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         await audioPlayer.pause();
       }
 
-      final playback = await _resolvePlaybackSource(songData);
+      final playback = localPlayback ?? await _resolvePlaybackSource(songData);
 
       // Abort if a newer song was requested while we were fetching the stream URL.
       // This is the primary guard against the race condition where a slow streaming
@@ -1984,6 +1999,18 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }
 
   Future<_PlaybackSource?> _resolvePlaybackSource(Map songData) async {
+    final id = songData['ytid'];
+    if (id is String && isLocalSongId(id)) {
+      final file = localFileById(id);
+      if (file == null) return null;
+      final source = localFileSourcePath(file);
+      if (source == null || !await isLocalFileAvailable(source)) return null;
+      await ensureLocalFileArtwork(file);
+      songData['audioPath'] = source;
+      songData['hasLocalArtwork'] = file['hasLocalArtwork'];
+      return _PlaybackSource(songUrl: source, isOffline: true);
+    }
+
     final isOffline = await _resolveOfflineAndSetPaths(songData);
     if (!isOffline && offlineMode.value) {
       logger.log(
@@ -2151,23 +2178,27 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         );
       unawaited(updateRecentlyPlayed(song['ytid'], songFallback: song));
 
-      if (!isOffline) {
-        final cacheKey =
-            'song_${song['ytid']}_${audioQualitySetting.value}_url';
-        unawaited(addOrUpdateData<String>('cache', cacheKey, songUrl));
-      }
-
       _updatePlaybackState();
 
       Future.delayed(const Duration(seconds: 2), _preloadUpcomingSongs);
 
       return true;
     } catch (e, stackTrace) {
+      if (_isStaleTransition(transitionId)) return false;
       logger.log(
         'Error setting audio source',
         error: e,
         stackTrace: stackTrace,
       );
+
+      if (isLocalSongId(song['ytid'])) {
+        _lastError = e.toString();
+        if (!await isLocalFileAvailable(songUrl) &&
+            !_isStaleTransition(transitionId)) {
+          onLocalFileUnavailable?.call();
+        }
+        return false;
+      }
 
       if (isOffline) {
         // If offline mode is explicitly enabled, do not attempt any online
@@ -2365,9 +2396,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final tag = mapToMediaItem(song);
 
       if (isOffline) {
-        final fileSource = AudioSource.file(songUrl, tag: tag);
+        final fileSource = isLocalContentUri(songUrl)
+            ? AudioSource.uri(Uri.parse(songUrl), tag: tag)
+            : AudioSource.file(songUrl, tag: tag);
 
-        if (sponsorBlockSupport.value) {
+        if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
           return _applyOfflineSponsorBlock(fileSource, song['ytid']) ??
               fileSource;
         }
@@ -2490,12 +2523,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   @override
   Future<void> skipToNext({bool playWhenReady = true}) async {
+    await _skipToNextFrom(_currentQueueIndex, playWhenReady: playWhenReady);
+  }
+
+  Future<void> _skipToNextFrom(int index, {bool playWhenReady = true}) async {
     try {
-      if (_currentQueueIndex < _queueList.length - 1) {
-        await _playFromQueue(
-          _currentQueueIndex + 1,
-          playWhenReady: playWhenReady,
-        );
+      if (index < _queueList.length - 1) {
+        await _playFromQueue(index + 1, playWhenReady: playWhenReady);
       } else if (repeatNotifier.value == AudioServiceRepeatMode.all &&
           _queueList.isNotEmpty) {
         await _playFromQueue(0, playWhenReady: playWhenReady);

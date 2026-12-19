@@ -50,8 +50,55 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
+  late Future<List<dynamic>> _addedPlaylistsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _addedPlaylistsFuture = getUserPlaylistsNotInFolders();
+    userPlaylists.addListener(_refreshAddedPlaylists);
+    userPlaylistFolders.addListener(_refreshAddedPlaylists);
+    offlineMode.addListener(_onOfflineModeChanged);
+  }
+
+  @override
+  void dispose() {
+    userPlaylists.removeListener(_refreshAddedPlaylists);
+    userPlaylistFolders.removeListener(_refreshAddedPlaylists);
+    offlineMode.removeListener(_onOfflineModeChanged);
+    super.dispose();
+  }
+
+  void _onOfflineModeChanged() {
+    if (!offlineMode.value) _refreshAddedPlaylists();
+  }
+
+  void _refreshAddedPlaylists() {
+    setState(() {
+      _addedPlaylistsFuture = getUserPlaylistsNotInFolders();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        pinnedPlaylistIds,
+        offlineMode,
+        showLocalFiles,
+        userCustomPlaylists,
+        userPlaylistFolders,
+        offlinePlaylistService.offlinePlaylists,
+        userLikedPlaylists,
+        onlinePlaylists,
+        userPlaylists,
+        userOfflineSongs,
+      ]),
+      builder: (context, _) => _buildLibrary(context),
+    );
+  }
+
+  Widget _buildLibrary(BuildContext context) {
     // Show offline mode message if there is no content
     if (offlineMode.value) {
       final hasUserContent =
@@ -67,7 +114,8 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!hasUserContent &&
           !hasOfflinePlaylists &&
           !hasOfflineArtists &&
-          !hasOfflineSongs) {
+          !hasOfflineSongs &&
+          !showLocalFiles.value) {
         final colorScheme = Theme.of(context).colorScheme;
         return Scaffold(
           appBar: AppBar(title: Text(context.l10n!.library)),
@@ -115,32 +163,17 @@ class _LibraryPageState extends State<LibraryPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n!.library)),
-      body: AnimatedBuilder(
-        animation: Listenable.merge([
-          pinnedPlaylistIds,
-          offlineMode,
-          userCustomPlaylists,
-          userPlaylistFolders,
-          offlinePlaylistService.offlinePlaylists,
-          userLikedPlaylists,
-          onlinePlaylists,
-          userPlaylists,
-          userOfflineSongs,
-        ]),
-        builder: (context, _) {
-          return Padding(
-            padding: commonSingleChildScrollViewPadding,
-            child: CustomScrollView(
-              slivers: [
-                ..._buildPinnedSlivers(),
-                ..._buildUserPlaylistsSlivers(),
-                if (!offlineMode.value) ..._buildLikedPlaylistsSlivers(),
-                ..._buildLikedArtistsSlivers(),
-                const SliverMiniPlayerBottomSpace(),
-              ],
-            ),
-          );
-        },
+      body: Padding(
+        padding: commonSingleChildScrollViewPadding,
+        child: CustomScrollView(
+          slivers: [
+            ..._buildPinnedSlivers(),
+            ..._buildUserPlaylistsSlivers(),
+            if (!offlineMode.value) ..._buildLikedPlaylistsSlivers(),
+            ..._buildLikedArtistsSlivers(),
+            const SliverMiniPlayerBottomSpace(),
+          ],
+        ),
       ),
     );
   }
@@ -203,7 +236,9 @@ class _LibraryPageState extends State<LibraryPage> {
 
     final hasFolders = folders.isNotEmpty;
     final hasCustomPlaylists = playlistsNotInFolders.isNotEmpty;
-    final hasLibraryContent = !isOffline || hasFolders || hasCustomPlaylists;
+    final showLocal = showLocalFiles.value;
+    final hasLibraryContent =
+        !isOffline || showLocal || hasFolders || hasCustomPlaylists;
 
     final slivers = <Widget>[];
 
@@ -268,12 +303,27 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: () =>
                       NavigationManager.router.go('/library/radioStations'),
                   cubeIcon: FluentIcons.sound_source_24_regular,
-                  borderRadius: hasCustomPlaylists || hasFolders
+                  borderRadius: showLocal || hasCustomPlaylists || hasFolders
                       ? BorderRadius.zero
                       : commonCustomBarRadiusLast,
                   showBuildActions: false,
                 ),
               ],
+              if (showLocal)
+                PlaylistBar(
+                  context.l10n!.localFiles,
+                  onPressed: () =>
+                      NavigationManager.router.go('/library/localFiles'),
+                  cubeIcon: FluentIcons.folder_24_regular,
+                  borderRadius: isOffline
+                      ? (hasCustomPlaylists || hasFolders
+                            ? commonCustomBarRadiusFirst
+                            : commonCustomBarRadius)
+                      : (hasCustomPlaylists || hasFolders
+                            ? BorderRadius.zero
+                            : commonCustomBarRadiusLast),
+                  showBuildActions: false,
+                ),
             ],
           ),
         ),
@@ -324,7 +374,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
               AsyncLoader<List<dynamic>>(
-                future: getUserPlaylistsNotInFolders(),
+                future: _addedPlaylistsFuture,
                 emptyWidget: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Text(

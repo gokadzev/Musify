@@ -208,7 +208,7 @@
   "pureBlackTheme": "Thème sombre",
   "pureBlackThemeDescription": "Utilisez un fond noir pur en mode sombre pour les écrans OLED.",
   "queue": "File d'attente",
-  "radioStations": "Stations de Radio",
+  "radioStations": "Stations de radio",
   "recentlyPlayed": "Lectures récentes",
   "recentlyPlayedMsg": "Historique de lecture effacé",
   "recommendedForYou": "Recommandations",
@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "Les données sélectionnées sont trop volumineuses. Choisissez moins de catégories.",
   "syncErrorUnreachable": "Impossible d'accéder à {device}. Vos données sont en sécurité ; assurez-vous que les deux appareils sont connectés au même réseau.",
   "syncErrorFailed": "Échec de la synchronisation avec {device}. Veuillez réessayer.",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "Utiliser un proxy",
   "useProxyDescription": "N'utilisez le proxy qu'en cas d'échec de la diffusion en continu ; une utilisation inutile pourrait perturber la lecture.",
   "userPlaylists": "Playlists des Utilisateurs",
+  "wrappedIntro": "Faisons le bilan de votre année sur Musify",
+  "wrappedListenedFor": "Vous avez écouté",
+  "wrappedNoPlays": "Votre « Rétrospective » apparaîtra ici dès que vous aurez écouté de la musique cette année",
+  "wrappedOpen": "Rétrospective de votre année {year}",
+  "wrappedPlays": "{count, plural, =1{1 écoute} other{{count} écoutes}}",
+  "wrappedRepeatSong": "Votre hymne incontournable",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Votre titre le plus écouté a été numéro un une fois} other{Votre titre le plus écouté a été numéro un pendant {count} mois}}",
+  "wrappedRepeatSongNoMonths": "Un favori tout au long de l'année, même s'il n'a pas occupé la première place du classement mensuel.",
+  "wrappedRepeatLevelTakeover": "Prise de contrôle",
+  "wrappedRepeatLevelClearFavorite": "Le favori incontesté",
+  "wrappedRepeatLevelNeckAndNeck": "Au coude à coude",
+  "wrappedRepeatLevelSoloFavorite": "Votre coup de cœur en solo",
+  "wrappedRepeatPlayComparison": "{top} écoutes · {runnerUp} pour le n° 2",
+  "wrappedRepeatDataNote": "Par rapport aux titres conservés dans votre rétrospective.",
+  "wrappedSongOfTheMonth": "Titre du mois",
+  "wrappedTopArtist": "Votre artiste préféré",
+  "wrappedTopArtists": "Meilleurs artistes",
+  "wrappedTopMonth": "Votre meilleur mois : {month}",
+  "wrappedTopSongs": "Vos titres préférés",
+  "localFiles": "Fichiers locaux",
+  "addLocalFiles": "Ajouter des fichiers",
+  "localFilesToggle": "Afficher les fichiers locaux",
+  "localFilesToggleDescription": "Écoutez les fichiers audio stockés sur cet appareil depuis la bibliothèque sans les copier. Ils ne sont jamais téléchargés, ajoutés à vos favoris, synchronisés ni pris en compte dans votre récapitulatif.",
+  "localFilesEmpty": "Il n'y a pas encore de fichiers locaux. Ajoutez des fichiers audio depuis cet appareil pour les écouter ici.",
+  "localFileUnavailable": "Le fichier local n'est pas disponible. Il a peut-être été déplacé, renommé ou supprimé.",
+  "localFilesImportResult": "{added} ajoutés, {failed} impossible à ajouter.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Supprimer de cette liste",
+  "removeLocalFileQuestion": "Supprimer ce fichier de l'application ? Le fichier d'origine présent sur votre appareil ne sera pas supprimé.",
   "yes": "Oui",
   "youtubePlaylistLinkOrId": "Lien ou identifiant d'une playlist YouTube"
 }

@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "Вибрані дані завеликі. Виберіть менше категорій.",
   "syncErrorUnreachable": "Не вдалося зв'язатися з {device}. Ваші дані в безпеці; переконайтеся, що обидва пристрої підключені до однієї мережі.",
   "syncErrorFailed": "Синхронізація з {device} не вдалася. Спробуйте знову.",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "Використати проксі",
   "useProxyDescription": "Використовуйте проксі сервер лише у разі збою потокової передачі, непотрібне використання може перервати відтворення.",
   "userPlaylists": "Власні плейлисти",
+  "wrappedIntro": "Згадаймо ваш рік на Musify",
+  "wrappedListenedFor": "Ви слухали",
+  "wrappedNoPlays": "Ваш альбом \"Загорнутий\" з'явиться тут, щойно ви послухаєте музику цього року",
+  "wrappedOpen": "Ваш {year} Завершено",
+  "wrappedPlays": "{count, plural, =1{1 play} other{{count} plays}}",
+  "wrappedRepeatSong": "Ваш повторюваний гімн",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Твоя найкраща пісня колись була номером один} other{Ваша найкраща пісня була номером один у {count} months}}",
+  "wrappedRepeatSongNoMonths": "Улюблений протягом року, навіть без щомісячного першого місця.",
+  "wrappedRepeatLevelTakeover": "Повторне захоплення",
+  "wrappedRepeatLevelClearFavorite": "Очистити уподобання",
+  "wrappedRepeatLevelNeckAndNeck": "Шия в шию",
+  "wrappedRepeatLevelSoloFavorite": "Тільки улюблені",
+  "wrappedRepeatPlayComparison": "{top} грає · #2 мав {runnerUp}",
+  "wrappedRepeatDataNote": "У порівнянні з треками, збереженими у вашому підсумку.",
+  "wrappedSongOfTheMonth": "Пісня місяця",
+  "wrappedTopArtist": "Ваш найкращий виконавець",
+  "wrappedTopArtists": "Найкращі виконавці",
+  "wrappedTopMonth": "Ваш найуспішніший місяць: {month}",
+  "wrappedTopSongs": "Ваші найкращі пісні",
+  "localFiles": "Локальні файли",
+  "addLocalFiles": "Додати файли",
+  "localFilesToggle": "Показати локальні файли",
+  "localFilesToggleDescription": "Відтворюйте аудіофайли, що зберігаються на цьому пристрої, з бібліотеки, без їх копіювання. Вони ніколи не завантажуються, не ставляться лайки, не синхронізуються та не враховуються у вашому підсумку.",
+  "localFilesEmpty": "Локальних файлів поки що немає. Додайте аудіофайли з цього пристрою, щоб відтворювати їх тут.",
+  "localFileUnavailable": "Локальний файл недоступний. Можливо, його було переміщено, перейменовано або видалено.",
+  "localFilesImportResult": "{added} додано, {failed} не вдалося додати.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Видалити з цього списку",
+  "removeLocalFileQuestion": "Видалити цей файл із застосунку? Оригінальний файл на вашому пристрої не видаляється.",
   "yes": "Так",
   "youtubePlaylistLinkOrId": "YouTube URL або ID плейлиста"
 }

@@ -227,6 +227,23 @@ class SettingsPage extends StatelessWidget {
           },
         ),
         ValueListenableBuilder<bool>(
+          valueListenable: showLocalFiles,
+          builder: (_, value, __) {
+            return CustomBar(
+              context.l10n!.localFilesToggle,
+              FluentIcons.folder_24_regular,
+              description: context.l10n!.localFilesToggleDescription,
+              trailing: Switch(
+                value: value,
+                onChanged: (value) {
+                  showLocalFiles.value = value;
+                  addOrUpdateData<bool>('settings', 'showLocalFiles', value);
+                },
+              ),
+            );
+          },
+        ),
+        ValueListenableBuilder<bool>(
           valueListenable: offlineMode,
           builder: (_, value, __) {
             return CustomBar(

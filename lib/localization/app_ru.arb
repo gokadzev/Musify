@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "Выбранные данные слишком велики. Выбирайте меньше категорий.",
   "syncErrorUnreachable": "Не удалось связаться {device}. Ваши данные в безопасности; убедитесь, что оба устройства находятся в одной сети.",
   "syncErrorFailed": "Синхронизировать с {device} не удалась. Попробуйте еще раз.",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "Использовать прокси",
   "useProxyDescription": "Используйте прокси только в случае сбоя потоковой передачи, ненужное использование может прервать воспроизведение.",
   "userPlaylists": "Собственные плейлисты",
+  "wrappedIntro": "Давайте вспомним ваш год на Musify",
+  "wrappedListenedFor": "Вы слушали",
+  "wrappedNoPlays": "Ваш альбом \"Завернутый\" появится здесь, как только вы послушаете музыку в этом году",
+  "wrappedOpen": "Ваш {year} Завернуто",
+  "wrappedPlays": "{count, plural, =1{1 play} other{{count} plays}}",
+  "wrappedRepeatSong": "Ваш повторный гимн",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Ваша лучшая песня когда-то была номером один} other{Ваша лучшая песня заняла первое место в {count} months}}",
+  "wrappedRepeatSongNoMonths": "Любимый в течение года даже без ежемесячного первого места.",
+  "wrappedRepeatLevelTakeover": "Повторное увлечение",
+  "wrappedRepeatLevelClearFavorite": "Очистить предпочтения",
+  "wrappedRepeatLevelNeckAndNeck": "Шея в шею",
+  "wrappedRepeatLevelSoloFavorite": "Только избранные",
+  "wrappedRepeatPlayComparison": "{top} играет · #2 имел {runnerUp}",
+  "wrappedRepeatDataNote": "В сравнении с треками, сохраненными в вашем резюме.",
+  "wrappedSongOfTheMonth": "Песня месяца",
+  "wrappedTopArtist": "Ваш лучший исполнитель",
+  "wrappedTopArtists": "Лучшие артисты",
+  "wrappedTopMonth": "Ваш самый успешный месяц: {month}",
+  "wrappedTopSongs": "Ваши лучшие песни",
+  "localFiles": "Локальные файлы",
+  "addLocalFiles": "Добавить файлы",
+  "localFilesToggle": "Показать локальные файлы",
+  "localFilesToggleDescription": "Воспроизводите аудиофайлы, хранящиеся на данном устройстве, из библиотеки без копирования. Они никогда не загружаются, не ставятся ругательства, не синхронизируются и не учитываются в вашем резюме.",
+  "localFilesEmpty": "Локальных файлов пока нет. Добавьте аудиофайлы с этого устройства, чтобы воспроизводить их здесь.",
+  "localFileUnavailable": "Локальный файл недоступен. Возможно, он был перемещен, переименован или удален.",
+  "localFilesImportResult": "{added} добавлен, {failed} не удалось добавить.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Удалить из этого списка",
+  "removeLocalFileQuestion": "Удалить этот файл из приложения? Исходный файл на вашем устройстве не удаляется.",
   "yes": "Да",
   "youtubePlaylistLinkOrId": "YouTube URL или ID плейлиста"
 }

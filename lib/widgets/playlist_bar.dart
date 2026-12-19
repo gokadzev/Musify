@@ -618,25 +618,30 @@ class PlaylistBar extends StatelessWidget {
     );
 
     if (result != null) {
-      final index = userCustomPlaylists.value.indexOf(playlistData!);
-      if (index != -1) {
-        final updatedPlaylists = List<Map>.from(userCustomPlaylists.value);
-        updatedPlaylists[index] = result;
-        userCustomPlaylists.value = updatedPlaylists;
-        unawaited(
-          addOrUpdateData<List<Map>>(
-            'user',
-            'customPlaylists',
-            userCustomPlaylists.value,
-          ),
-        );
-
-        // Update offline playlist if it exists
-        unawaited(syncOfflinePlaylistMetadata(result));
-
-        final appCtx = NavigationManager().context;
-        showToast(appCtx, appCtx.l10n!.playlistUpdated);
+      final index = userCustomPlaylists.value.indexWhere(
+        (p) => p['ytid'] == playlistData!['ytid'],
+      );
+      final appCtx = NavigationManager().context;
+      if (index == -1) {
+        showToast(appCtx, appCtx.l10n!.error);
+        return;
       }
+
+      final updatedPlaylists = List<Map>.from(userCustomPlaylists.value);
+      updatedPlaylists[index] = result;
+      userCustomPlaylists.value = updatedPlaylists;
+      unawaited(
+        addOrUpdateData<List<Map>>(
+          'user',
+          'customPlaylists',
+          userCustomPlaylists.value,
+        ),
+      );
+
+      // Update offline playlist if it exists
+      unawaited(syncOfflinePlaylistMetadata(result));
+
+      showToast(appCtx, appCtx.l10n!.playlistUpdated);
     }
   }
 
