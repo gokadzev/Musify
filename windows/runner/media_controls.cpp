@@ -6,11 +6,15 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.Streams.h>
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <variant>
 
 namespace {
 constexpr UINT kMediaButtonMessage = WM_APP + 13;
+constexpr UINT kSeekMessage = WM_APP + 14;
 using namespace winrt::Windows::Media;
 using namespace winrt::Windows::Storage::Streams;
 
@@ -22,6 +26,22 @@ std::string ReadString(const flutter::EncodableMap& args, const char* key) {
     }
   }
   return {};
+}
+
+int64_t ReadInt(const flutter::EncodableMap& args, const char* key) {
+  auto it = args.find(flutter::EncodableValue(key));
+  if (it == args.end()) return 0;
+  if (const auto* value = std::get_if<int32_t>(&it->second)) return *value;
+  if (const auto* value = std::get_if<int64_t>(&it->second)) return *value;
+  return 0;
+}
+
+double ReadDouble(const flutter::EncodableMap& args, const char* key) {
+  auto it = args.find(flutter::EncodableValue(key));
+  if (it != args.end()) {
+    if (const auto* value = std::get_if<double>(&it->second)) return *value;
+  }
+  return 0;
 }
 
 bool ReadBool(const flutter::EncodableMap& args, const char* key) {
@@ -70,6 +90,16 @@ void MediaControls::Initialize() {
         PostMessage(window, kMediaButtonMessage,
                     static_cast<WPARAM>(args.Button()), 0);
       });
+  // Raised when the user drags the progress bar of the Windows media flyout.
+  seek_token_ = controls_.PlaybackPositionChangeRequested(
+      [window = window_](const auto&, const auto& args) {
+        const auto position =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                args.RequestedPlaybackPosition())
+                .count();
+        PostMessage(window, kSeekMessage,
+                    static_cast<WPARAM>(std::max<int64_t>(position, 0)), 0);
+      });
   subscribed_ = true;
 }
 
@@ -80,6 +110,7 @@ void MediaControls::Dispose() {
   try {
     if (subscribed_) {
       controls_.ButtonPressed(button_token_);
+      controls_.PlaybackPositionChangeRequested(seek_token_);
       subscribed_ = false;
     }
     controls_.IsEnabled(false);
@@ -154,11 +185,38 @@ void MediaControls::Update(const flutter::EncodableMap& args) {
   controls_.IsEnabled(true);
 }
 
-bool MediaControls::HandleMessage(UINT message, WPARAM button) {
+void MediaControls::UpdateTimeline(const flutter::EncodableMap& args) {
+  if (!controls_) return;
+  // A live stream has no duration: an empty range hides the progress bar and
+  // leaves nothing to seek to.
+  const std::chrono::milliseconds duration{
+      std::max<int64_t>(ReadInt(args, "duration"), 0)};
+  const std::chrono::milliseconds position{
+      std::clamp<int64_t>(ReadInt(args, "position"), 0, duration.count())};
+  SystemMediaTransportControlsTimelineProperties timeline;
+  timeline.StartTime(std::chrono::milliseconds{0});
+  timeline.EndTime(duration);
+  timeline.MinSeekTime(std::chrono::milliseconds{0});
+  timeline.MaxSeekTime(duration);
+  timeline.Position(position);
+  controls_.UpdateTimelineProperties(timeline);
+  const auto speed = ReadDouble(args, "speed");
+  controls_.PlaybackRate(speed > 0 ? speed : 1.0);
+}
+
+bool MediaControls::HandleMessage(UINT message, WPARAM wparam) {
+  if (message == kSeekMessage) {
+    if (enabled_) {
+      channel_->InvokeMethod(
+          "seek", std::make_unique<flutter::EncodableValue>(
+                      static_cast<int64_t>(wparam)));
+    }
+    return true;
+  }
   if (message != kMediaButtonMessage) return false;
   if (!enabled_) return true;
   const char* command = nullptr;
-  switch (static_cast<SystemMediaTransportControlsButton>(button)) {
+  switch (static_cast<SystemMediaTransportControlsButton>(wparam)) {
     case SystemMediaTransportControlsButton::Play: command = "play"; break;
     case SystemMediaTransportControlsButton::Pause: command = "pause"; break;
     case SystemMediaTransportControlsButton::Next:
@@ -188,6 +246,13 @@ void MediaControls::HandleCall(
         return;
       }
       Update(*args);
+    } else if (call.method_name() == "timeline") {
+      const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+      if (!args) {
+        result->Error("bad_args", "Expected timeline map");
+        return;
+      }
+      UpdateTimeline(*args);
     } else if (call.method_name() == "dispose") {
       Dispose();
     } else {

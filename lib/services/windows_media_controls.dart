@@ -32,6 +32,7 @@ class WindowsMediaControls {
   MediaItem? _item;
   PlaybackState _state = PlaybackState();
   Map<String, Object?>? _lastUpdate;
+  _Timeline? _lastTimeline;
   Future<void> _pending = Future.value();
   bool _disposed = false;
 
@@ -51,10 +52,12 @@ class WindowsMediaControls {
         _item = item;
         _artwork.update(item?.artUri);
         _scheduleUpdate();
+        _scheduleTimeline();
       }),
       handler.playbackState.listen((state) {
         _state = state;
         _scheduleUpdate();
+        _scheduleTimeline();
       }),
     ]);
   }
@@ -98,8 +101,48 @@ class WindowsMediaControls {
         .catchError(onError);
   }
 
+  /// Feeds the progress bar of the Windows media flyout. Windows advances the
+  /// position on its own from the playback rate, so a new timeline is only
+  /// sent when it would otherwise drift: on a new track, a play or pause, a
+  /// seek, a speed change, and every few seconds as a safety net.
+  void _scheduleTimeline() {
+    _pending = _pending
+        .then((_) async {
+          if (_disposed) return;
+          final timeline = _Timeline(
+            position: _active ? _state.position : Duration.zero,
+            duration: _active
+                ? _item?.duration ?? Duration.zero
+                : Duration.zero,
+            playing: _active && _state.playing,
+            speed: _state.speed,
+            sentAt: DateTime.now(),
+          );
+          if (_lastTimeline?.explains(timeline) ?? false) return;
+          await channel.invokeMethod<void>('timeline', {
+            'position': timeline.position.inMilliseconds,
+            'duration': timeline.duration.inMilliseconds,
+            'speed': timeline.speed,
+          });
+          _lastTimeline = timeline;
+        })
+        .catchError(onError);
+  }
+
   Future<void> _onMethodCall(MethodCall call) async {
-    if (_disposed || !_active || call.method != 'button') return;
+    if (_disposed || !_active) return;
+    if (call.method == 'seek') {
+      final position = call.arguments;
+      if (position is int) {
+        try {
+          await _handler!.seek(Duration(milliseconds: position));
+        } catch (error, stackTrace) {
+          onError(error, stackTrace);
+        }
+      }
+      return;
+    }
+    if (call.method != 'button') return;
     try {
       switch (call.arguments) {
         case 'play':
@@ -133,5 +176,37 @@ class WindowsMediaControls {
     } catch (error, stackTrace) {
       onError(error, stackTrace);
     }
+  }
+}
+
+class _Timeline {
+  const _Timeline({
+    required this.position,
+    required this.duration,
+    required this.playing,
+    required this.speed,
+    required this.sentAt,
+  });
+
+  static const _tolerance = Duration(seconds: 1);
+  static const _refresh = Duration(seconds: 5);
+
+  final Duration position;
+  final Duration duration;
+  final bool playing;
+  final double speed;
+  final DateTime sentAt;
+
+  /// Whether Windows, extrapolating from this timeline, already shows [next].
+  bool explains(_Timeline next) {
+    if (next.duration != duration ||
+        next.playing != playing ||
+        next.speed != speed) {
+      return false;
+    }
+    final elapsed = next.sentAt.difference(sentAt);
+    if (playing && elapsed >= _refresh) return false;
+    final expected = playing ? position + elapsed * speed : position;
+    return (next.position - expected).abs() <= _tolerance;
   }
 }
