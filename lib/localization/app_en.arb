@@ -491,6 +491,7 @@
   "useProxy": "Use proxy",
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "User playlists",
+  "volume": "Volume",
   "wrappedIntro": "Let's look back at your year on Musify",
   "wrappedListenedFor": "You listened for",
   "wrappedNoPlays": "Your Wrapped will show up here once you have listened to some music this year",
