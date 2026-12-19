@@ -38,6 +38,7 @@ import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/radio_stations_page.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/screens/settings_page.dart';
+import 'package:musify/screens/spotify_sync_page.dart';
 import 'package:musify/screens/time_machine_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/screens/wrapped_page.dart';
@@ -308,6 +309,11 @@ class NavigationManager {
                   child: const ImportSpotifyPlaylistPage(),
                   state: state,
                 ),
+              ),
+              GoRoute(
+                path: 'spotify-sync',
+                pageBuilder: (context, state) =>
+                    _pushPage(child: const SpotifySyncPage(), state: state),
               ),
               GoRoute(
                 path: 'local-sync',
