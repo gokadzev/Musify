@@ -529,6 +529,11 @@
   },
   "removeLocalFile": "Remove from this list",
   "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
+  "useLocalFile": "Play from a local file",
+  "stopUsingLocalFile": "Stop playing from local file",
+  "chooseLocalFile": "Choose a local file",
+  "localFileLinked": "This song now plays from the local file",
+  "localFileUnlinked": "This song plays online again",
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
 }

@@ -1989,6 +1989,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
+  String? _linkedLocalSource(Map song) {
+    final file = linkedLocalFile(song['ytid']);
+    return file == null ? null : localFileSourcePath(file);
+  }
+
   Future<_PlaybackSource?> _resolvePlaybackSource(Map songData) async {
     final id = songData['ytid'];
     if (id is String && isLocalSongId(id)) {
@@ -2000,6 +2005,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       songData['audioPath'] = source;
       songData['hasLocalArtwork'] = file['hasLocalArtwork'];
       return _PlaybackSource(songUrl: source, isOffline: true);
+    }
+
+    // A local file the user picked for this song, e.g. after the video was
+    // removed, plays in its place. The song keeps its id, likes and stats.
+    final linkedSource = _linkedLocalSource(songData);
+    if (linkedSource != null && await isLocalFileAvailable(linkedSource)) {
+      return _PlaybackSource(songUrl: linkedSource, isOffline: true);
     }
 
     final isOffline = await _resolveOfflineAndSetPaths(songData);
@@ -2391,7 +2403,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             ? AudioSource.uri(Uri.parse(songUrl), tag: tag)
             : AudioSource.file(songUrl, tag: tag);
 
-        if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
+        if (sponsorBlockSupport.value &&
+            !isLocalSongId(song['ytid']) &&
+            _linkedLocalSource(song) != songUrl) {
           return _applyOfflineSponsorBlock(fileSource, song['ytid']) ??
               fileSource;
         }

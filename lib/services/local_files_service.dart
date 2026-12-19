@@ -35,6 +35,7 @@ import 'package:path/path.dart' as p;
 const localSongPrefix = 'local:';
 
 const _storageKey = 'localFiles';
+const _linksKey = 'localFileLinks';
 const _coverCacheDirName = 'local_file_covers';
 const _maxCoverBytes = 8 * 1024 * 1024;
 
@@ -421,6 +422,39 @@ Map? localFileById(String id) {
   return null;
 }
 
+Map<String, String> _readLinks() {
+  try {
+    final raw = Hive.box('userNoBackup').get(_linksKey);
+    if (raw is! Map) return {};
+    return {
+      for (final MapEntry(:key, :value) in raw.entries)
+        if (key is String && value is String) key: value,
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Returns the local track chosen to play in place of the online song [ytid].
+Map? linkedLocalFile(Object? ytid) {
+  if (ytid is! String || ytid.isEmpty || isLocalSongId(ytid)) return null;
+  final localId = _readLinks()[ytid];
+  return localId == null ? null : localFileById(localId);
+}
+
+/// Plays the local track [localId] in place of the online song [ytid], for
+/// songs that are no longer available. A null [localId] removes the link.
+Future<void> setLinkedLocalFile(String ytid, String? localId) =>
+    _serialized(() async {
+      final links = _readLinks();
+      if (localId == null) {
+        if (links.remove(ytid) == null) return;
+      } else {
+        links[ytid] = localId;
+      }
+      await Hive.box('userNoBackup').put(_linksKey, links);
+    });
+
 /// Returns the stored path or content URI for a listed local track.
 String? localFileSourceById(String id) {
   final file = localFileById(id);
@@ -503,6 +537,17 @@ Future<void> removeLocalFile(String id) => _serialized(() async {
     localFiles.value = updated;
   } catch (_) {
     return;
+  }
+
+  final links = _readLinks();
+  final linkCount = links.length;
+  links.removeWhere((_, localId) => localId == id);
+  if (links.length != linkCount) {
+    try {
+      await Hive.box('userNoBackup').put(_linksKey, links);
+    } catch (_) {
+      // A link to a removed track is ignored when resolving playback.
+    }
   }
 
   final keptCovers = {
