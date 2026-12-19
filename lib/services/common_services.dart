@@ -107,6 +107,9 @@ const Duration _cacheValidationDuration = Duration(hours: 1);
 const Duration _urlValidationTimeout = Duration(seconds: 3);
 const Duration _urlExpiryMargin = Duration(minutes: 1);
 
+// Suffix of the cache entry holding the headers that belong to a cached URL.
+const String _streamHeadersSuffix = '_headers';
+
 /// Fetches a stream manifest for a song, honoring proxy settings.
 Future<StreamManifest?> _fetchStreamManifest(String songId) async {
   if (useProxy.value) {
@@ -134,6 +137,10 @@ Future<StreamManifest?> _fetchStreamManifest(String songId) async {
 }
 
 /// Returns a cached song URL if present and still valid.
+///
+/// The URL is checked with a HEAD request on every call, not only when it is
+/// old: a URL that has been throttled or refused since it was cached would
+/// otherwise be played, and the load would stall instead of failing fast.
 Future<String?> _getCachedSongUrl(
   String songId,
   String cacheKey,
@@ -150,28 +157,72 @@ Future<String?> _getCachedSongUrl(
   }
 
   if (_isUrlExpired(cachedUrl)) {
-    await deleteData('cache', cacheKey);
-    await deleteData('cache', '${cacheKey}_date');
+    await _dropCachedStream(songId, cacheKey);
     return null;
   }
 
-  final cacheBox = await Hive.openBox('cache');
-  final cacheDate = cacheBox.get('${cacheKey}_date') as DateTime?;
-  final now = DateTime.now();
-  final isOld =
-      cacheDate != null && now.difference(cacheDate) > _cacheValidationDuration;
-
-  if (!isOld) {
-    return cachedUrl;
-  }
+  // Load the headers of the client that minted this URL before the check, so
+  // the check and playback send the same headers.
+  await _restoreStreamHeaders(songId, cacheKey);
 
   if (await _validateCachedUrl(songId, cachedUrl)) {
     return cachedUrl;
   }
 
+  await _dropCachedStream(songId, cacheKey);
+  return null;
+}
+
+/// Restores the headers that belong to a cached URL, e.g. after a restart
+/// where the in-memory client map is empty.
+Future<void> _restoreStreamHeaders(String songId, String cacheKey) async {
+  try {
+    final cacheBox = await Hive.openBox('cache');
+    final stored = cacheBox.get('$cacheKey$_streamHeadersSuffix');
+    if (stored is! String || stored.isEmpty) return;
+
+    final decoded = jsonDecode(stored);
+    if (decoded is! Map) return;
+
+    rememberStreamHeaders(songId, {
+      for (final entry in decoded.entries) '${entry.key}': '${entry.value}',
+    });
+  } catch (e, stackTrace) {
+    logger.log(
+      'Error restoring stream headers for $songId',
+      error: e,
+      stackTrace: stackTrace,
+    );
+  }
+}
+
+/// Stores the headers of the client that minted [songId]'s URL next to the
+/// URL, so a cached URL is never played with another client's headers.
+Future<void> _cacheStreamHeaders(String songId, String cacheKey) async {
+  try {
+    final headers = streamPlaybackHeaders(songId);
+    if (headers.isEmpty) return;
+
+    await addOrUpdateData<String>(
+      'cache',
+      '$cacheKey$_streamHeadersSuffix',
+      jsonEncode(headers),
+    );
+  } catch (e, stackTrace) {
+    logger.log(
+      'Error caching stream headers for $songId',
+      error: e,
+      stackTrace: stackTrace,
+    );
+  }
+}
+
+/// Drops a cached URL and the headers that belong to it.
+Future<void> _dropCachedStream(String songId, String cacheKey) async {
+  forgetStreamHeaders(songId);
   await deleteData('cache', cacheKey);
   await deleteData('cache', '${cacheKey}_date');
-  return null;
+  await deleteData('cache', '$cacheKey$_streamHeadersSuffix');
 }
 
 /// Whether a stream URL's `expire` timestamp (Unix seconds) has passed.
@@ -759,8 +810,7 @@ void _cacheSelectedAudioStream(String songId, AudioOnlyStreamInfo stream) {
 Future<void> invalidateSongStreamCache(String songId) async {
   _selectedAudioStreams.remove(_selectedAudioStreamKey(songId));
   final cacheKey = 'song_${songId}_${audioQualitySetting.value}_url';
-  await deleteData('cache', cacheKey);
-  await deleteData('cache', '${cacheKey}_date');
+  await _dropCachedStream(songId, cacheKey);
 }
 
 /// Fetches the best available audio stream for a song.
@@ -836,6 +886,7 @@ Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
     final url = selectedStream.url.toString();
 
     unawaited(addOrUpdateData<String>('cache', cacheKey, url));
+    unawaited(_cacheStreamHeaders(songId, cacheKey));
 
     return url;
   } on TimeoutException catch (_) {
