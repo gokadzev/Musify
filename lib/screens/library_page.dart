@@ -31,6 +31,7 @@ import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/subsonic_service.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/flutter_toast.dart';
@@ -86,6 +87,7 @@ class _LibraryPageState extends State<LibraryPage> {
         pinnedPlaylistIds,
         offlineMode,
         showLocalFiles,
+        subsonicServer,
         userCustomPlaylists,
         userPlaylistFolders,
         offlinePlaylistService.offlinePlaylists,
@@ -237,6 +239,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final hasFolders = folders.isNotEmpty;
     final hasCustomPlaylists = playlistsNotInFolders.isNotEmpty;
     final showLocal = showLocalFiles.value;
+    final showServer = !isOffline && subsonicServer.value != null;
     final hasLibraryContent =
         !isOffline || showLocal || hasFolders || hasCustomPlaylists;
 
@@ -303,11 +306,26 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: () =>
                       NavigationManager.router.go('/library/radioStations'),
                   cubeIcon: FluentIcons.sound_source_24_regular,
-                  borderRadius: showLocal || hasCustomPlaylists || hasFolders
+                  borderRadius:
+                      showServer ||
+                          showLocal ||
+                          hasCustomPlaylists ||
+                          hasFolders
                       ? BorderRadius.zero
                       : commonCustomBarRadiusLast,
                   showBuildActions: false,
                 ),
+                if (showServer)
+                  PlaylistBar(
+                    context.l10n!.musicServer,
+                    onPressed: () =>
+                        NavigationManager.router.go('/library/server'),
+                    cubeIcon: FluentIcons.server_24_regular,
+                    borderRadius: showLocal || hasCustomPlaylists || hasFolders
+                        ? BorderRadius.zero
+                        : commonCustomBarRadiusLast,
+                    showBuildActions: false,
+                  ),
               ],
               if (showLocal)
                 PlaylistBar(
