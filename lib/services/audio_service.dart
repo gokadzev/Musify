@@ -1193,6 +1193,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         _rebuildOriginalQueueEntryIndex();
       }
 
+      // Read before clearing the loading index: it decides play vs pause.
+      final keepPlaying = shouldContinuePlayback;
       if (index == _currentLoadingIndex) {
         _currentLoadingIndex = -1;
         _currentLoadingTransitionId = -1;
@@ -1209,7 +1211,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           if (_currentQueueIndex >= _queueList.length) {
             _currentQueueIndex = _queueList.length - 1;
           }
-          await _playFromQueue(_currentQueueIndex);
+          await _playFromQueue(_currentQueueIndex, playWhenReady: keepPlaying);
         }
       }
 
