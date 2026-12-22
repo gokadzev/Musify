@@ -217,12 +217,14 @@ Future<void> _cacheStreamHeaders(String songId, String cacheKey) async {
   }
 }
 
-/// Drops a cached URL and the headers that belong to it.
+/// Drops a cached URL and the headers that belong to it, including the
+/// headers' own date key so nothing is left behind.
 Future<void> _dropCachedStream(String songId, String cacheKey) async {
   forgetStreamHeaders(songId);
   await deleteData('cache', cacheKey);
   await deleteData('cache', '${cacheKey}_date');
   await deleteData('cache', '$cacheKey$_streamHeadersSuffix');
+  await deleteData('cache', '$cacheKey${_streamHeadersSuffix}_date');
 }
 
 /// Whether a stream URL's `expire` timestamp (Unix seconds) has passed.
