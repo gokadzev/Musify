@@ -64,16 +64,19 @@ ValueNotifier<List> userOfflineSongs = ValueNotifier<List>(
   Hive.box('userNoBackup').get('offlineSongs', defaultValue: []),
 );
 
-Set<String> _createSongIdCache(ValueNotifier<List> source) {
-  final cache = _songIds(source.value);
+/// The ids of the songs in [source], rebuilt on read once the list has been
+/// replaced. Not a listener: one added earlier would still read the old ids.
+Set<String> Function() _createSongIdCache(ValueNotifier<List> source) {
+  List? cachedList;
+  var ids = <String>{};
 
-  source.addListener(() {
-    cache
-      ..clear()
-      ..addAll(_songIds(source.value));
-  });
-
-  return cache;
+  return () {
+    if (!identical(cachedList, source.value)) {
+      cachedList = source.value;
+      ids = _songIds(source.value);
+    }
+    return ids;
+  };
 }
 
 Set<String> _songIds(Iterable songs) =>
@@ -522,7 +525,7 @@ Future<void> renameSongInLikedSongs(
 
 bool isSongAlreadyLiked(songIdToCheck) {
   final songId = songIdToCheck?.toString();
-  return songId != null && _cachedLikedSongIds.contains(songId);
+  return songId != null && _cachedLikedSongIds().contains(songId);
 }
 
 bool isPlaylistAlreadyLiked(playlistIdToCheck) {
@@ -563,12 +566,12 @@ Future<void> removeRadioStationFromLiked(String radioStationId) async {
 
 bool isSongAlreadyOffline(songIdToCheck) {
   final songId = songIdToCheck?.toString();
-  return songId != null && _cachedOfflineSongIds.contains(songId);
+  return songId != null && _cachedOfflineSongIds().contains(songId);
 }
 
 bool isPlaylistFullyOffline(List songs) {
   if (songs.isEmpty) return false;
-  return songs.every((s) => _cachedOfflineSongIds.contains(songYtid(s)));
+  return songs.every((s) => _cachedOfflineSongIds().contains(songYtid(s)));
 }
 
 Map<String, dynamic> getOfflineSongByYtid(String ytid) {
