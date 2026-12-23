@@ -2553,13 +2553,20 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           playWhenReady: playWhenReady,
         );
       } else if (_historyList.isNotEmpty) {
-        final lastSong = cloneMap(_historyList.removeLast());
+        final lastSong = cloneMap(_historyList.removeAt(0));
         _queueList.insert(0, lastSong);
         _currentQueueIndex = 0;
         _currentLoadingIndex = -1;
         _currentLoadingTransitionId = -1;
         _updateQueueMediaItems();
         await _playFromQueue(0, playWhenReady: playWhenReady);
+      } else if (repeatNotifier.value == AudioServiceRepeatMode.all &&
+          _queueList.length > 1) {
+        // The queue repeats, so previous wraps like next does.
+        await _playFromQueue(
+          _queueList.length - 1,
+          playWhenReady: playWhenReady,
+        );
       }
 
       _cleanupOldPreloadedSongs();
