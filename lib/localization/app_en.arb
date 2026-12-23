@@ -36,6 +36,37 @@
   "backedupSuccess": "Data successfully backed up",
   "backupError": "Error occurred while backing up data",
   "backupUserData": "Backup user data",
+  "autoBackup": "Automatic backup",
+  "autoBackupOffDescription": "Back up your library every day or week to a folder you choose, on this device or in a cloud app such as Google Drive or OneDrive.",
+  "autoBackupEnable": "Back up automatically",
+  "autoBackupFolder": "Backup folder",
+  "autoBackupChooseFolder": "Choose a folder",
+  "autoBackupFolderLost": "Musify can no longer write to this folder. Choose it again.",
+  "autoBackupFrequency": "Frequency",
+  "autoBackupDaily": "Every day",
+  "autoBackupWeekly": "Every week",
+  "autoBackupKeep": "Backups to keep",
+  "autoBackupKeepCount": "{count, plural, =1{The latest backup} other{The latest {count} backups}}",
+  "autoBackupEncrypt": "Protect with a password",
+  "autoBackupEncryptDescription": "Backups are encrypted. Without the password they cannot be restored.",
+  "autoBackupPassword": "Password",
+  "autoBackupPasswordRepeat": "Repeat the password",
+  "autoBackupPasswordMismatch": "The passwords do not match",
+  "autoBackupNow": "Back up now",
+  "autoBackupNever": "No backup yet",
+  "autoBackupLast": "Last backup: {time}",
+  "autoBackupFailed": "Last backup failed: {error}",
+  "autoBackupFailedToast": "Automatic backup failed",
+  "autoBackupRestoreTitle": "Restore a backup",
+  "autoBackupRestoreFromFile": "Restore from a file",
+  "autoBackupRestoreWhat": "What to restore",
+  "autoBackupLibrary": "Library: likes, playlists and folders",
+  "autoBackupHistory": "History and listening stats",
+  "autoBackupSettings": "Settings",
+  "autoBackupRestore": "Restore",
+  "autoBackupWrongPassword": "Wrong password",
+  "autoBackupNotABackup": "This file is not a Musify backup",
+  "autoBackupNewerVersion": "This backup comes from a newer version of Musify. Update Musify first.",
   "becomeSponsor": "Become a sponsor",
   "cacheMsg": "Cache cleared",
   "cancel": "Cancel",
@@ -530,5 +561,26 @@
   "removeLocalFile": "Remove from this list",
   "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
+  "youtubePlaylistLinkOrId": "YouTube playlist link or ID",
+  "@autoBackupKeepCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@autoBackupLast": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@autoBackupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/version.dart';
 import 'package:musify/screens/about_page.dart';
 import 'package:musify/screens/artist_page.dart';
+import 'package:musify/screens/auto_backup_page.dart';
 import 'package:musify/screens/bottom_navigation_page.dart';
 import 'package:musify/screens/equalizer_page.dart';
 import 'package:musify/screens/home_page.dart';
@@ -313,6 +314,11 @@ class NavigationManager {
                 path: 'local-sync',
                 pageBuilder: (context, state) =>
                     _pushPage(child: const LocalSyncPage(), state: state),
+              ),
+              GoRoute(
+                path: 'backup',
+                pageBuilder: (context, state) =>
+                    _pushPage(child: const AutoBackupPage(), state: state),
               ),
             ],
           ),
