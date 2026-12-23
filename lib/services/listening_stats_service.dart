@@ -40,6 +40,11 @@ class ListeningStatsService {
   final DateTime Function() _now;
   static const storageKey = 'wrappedListeningStats';
 
+  /// Plays imported from other services: source id to `{importedAt,
+  /// months}`, months shaped like Time Machine's. Kept apart so an import
+  /// can be removed, and replaced as a whole when imported again.
+  static const importedStorageKey = 'importedListeningStats';
+
   Map<String, dynamic>? _stats;
   // Stats are accumulated in memory and only written to Hive at meaningful
   // checkpoints (track change, pause, stop, app backgrounding) via [flush],
@@ -77,7 +82,8 @@ class ListeningStatsService {
     final now = _now();
     if (!isListeningStatsAnnualWindow(now)) return false;
 
-    return hasDisplayableAnnualListeningStats(_readStats(now), now);
+    return hasDisplayableAnnualListeningStats(_readStats(now), now) ||
+        importedYearMonths.isNotEmpty;
   }
 
   int get year => listeningStatsAnnualYear(_now());
@@ -92,6 +98,40 @@ class ListeningStatsService {
     final now = _now();
     return annualListeningMonthsFromStats(_readStats(now), now);
   }
+
+  Map<String, dynamic> get _imported =>
+      _asMap(Hive.box('user').get(importedStorageKey)) ?? {};
+
+  /// The imported months of the recap year, by source.
+  Map<String, Map<String, dynamic>> get importedYearMonths {
+    final prefix = '$year-';
+    final result = <String, Map<String, dynamic>>{};
+    for (final MapEntry(key: source, value: saved) in _imported.entries) {
+      final months = _asMap(_asMap(saved)?['months']) ?? {}
+        ..removeWhere((key, _) => !key.startsWith(prefix));
+      if (months.isNotEmpty) result[source] = months;
+    }
+    return result;
+  }
+
+  /// When each source was imported.
+  Map<String, DateTime> get importedSources => {
+    for (final MapEntry(key: source, value: saved) in _imported.entries)
+      source:
+          DateTime.tryParse(_asMap(saved)?['importedAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+  };
+
+  /// Stores the [months] imported from [source], replacing its previous
+  /// import.
+  Future<void> saveImportedMonths(String source, Map<String, dynamic> months) =>
+      addOrUpdateData('user', importedStorageKey, {
+        ..._imported,
+        source: {'importedAt': _now().toIso8601String(), 'months': months},
+      });
+
+  Future<void> removeImportedSource(String source) =>
+      addOrUpdateData('user', importedStorageKey, _imported..remove(source));
 
   List<String> get availableMonthKeys {
     final now = _now();
@@ -367,6 +407,7 @@ class ListeningStatsService {
     cleared['syncResetId'] = SyncSecurity.randomToken(16);
     _stats = cleared;
     await deleteData('user', storageKey);
+    await deleteData('user', importedStorageKey);
     // Persist the cleared map last so an in-flight checkpoint flush can't
     // resurrect the deleted stats (skipped if a new recording replaced _stats).
     if (identical(_stats, cleared)) {

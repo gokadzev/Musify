@@ -13,6 +13,7 @@ environment:
 
 dependencies:
   app_links: ^7.2.2
+  archive: ^4.7.1
   audio_metadata_reader: ^1.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
@@ -50,6 +51,7 @@ dependencies:
   rxdart: ^0.28.0
   share_plus: ^13.3.1
   url_launcher: ^6.3.3
+  xml: ^6.6.1
   youtube_explode_dart:
     path: ./packages/youtube_explode_dart
   youtube_music_explode_dart:

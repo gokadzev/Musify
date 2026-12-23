@@ -527,8 +527,79 @@
       }
     }
   },
+  "@historyImportedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@historyImportDone": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@historyImportOtherYears": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "@historyImportTooShort": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "@historyImportSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@historyImportDeleteConfirm": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "allListeningSources": "All sources",
+  "historyImportChooseFiles": "Choose files",
+  "historyImportDeezerSteps": "1. On deezer.com in a computer browser, open Account settings › Private information.\n2. Under \"My personal data\", request your data and enter the code Deezer emails you.\n3. Within a few days, download your data from the same place and choose the file here.",
+  "historyImportDeleteConfirm": "Remove the plays imported from {service}?",
+  "historyImportDescription": "Add this year's plays from Spotify, YouTube Music or Deezer to your Wrapped. Ask the service for a copy of your data, then choose the ZIP or the files it sends you. Files are read on this device and never uploaded. Importing a service again replaces its previous import.",
+  "historyImportDone": "{count, plural, =1{1 play imported} other{{count} plays imported}}",
+  "historyImported": "Imported",
+  "historyImportedOn": "Imported on {date}",
+  "historyImportHowTo": "How to get your data",
+  "historyImportNothingFound": "No listening history was found in these files.",
+  "historyImportOpenWrapped": "Open Wrapped",
+  "historyImportOtherYears": "{count, plural, =1{1 play from another year than {year} was left out} other{{count} plays from other years than {year} were left out}}",
+  "historyImportReading": "Reading files…",
+  "historyImportSkipped": "{count, plural, =1{1 entry is not a song or could not be read} other{{count} entries are not songs or could not be read}}",
+  "historyImportSpotifySteps": "1. Open Spotify's privacy page and sign in.\n2. Tick \"Extended streaming history\" (ready within 30 days), or \"Account data\" for the last year (about 5 days).\n3. Confirm the request from the email Spotify sends you.\n4. When your data is ready, download the ZIP and choose it here. No need to unzip it.",
+  "historyImportTooShort": "{count, plural, =1{1 play shorter than {seconds} seconds was left out} other{{count} plays shorter than {seconds} seconds were left out}}",
+  "historyImportYoutubeMusicSteps": "1. Open Google Takeout and click \"Deselect all\".\n2. Select \"YouTube and YouTube Music\".\n3. In \"All YouTube data included\", keep only \"history\".\n4. In \"Multiple formats\", pick JSON for history. HTML works too when your Google account is in English, French, German, Spanish, Italian or Portuguese.\n5. Create the export, download the ZIP and choose it here.",
+  "importListeningHistory": "Import listening history",
   "removeLocalFile": "Remove from this list",
   "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
+  "wrappedEstimatedTime": "Includes about 3½ minutes per imported YouTube Music play: Google Takeout has no listening time",
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
 }
