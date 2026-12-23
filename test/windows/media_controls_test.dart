@@ -25,6 +25,9 @@ class _Handler extends BaseAudioHandler {
   Future<void> skipToPrevious() async => commands.add('previous');
   @override
   Future<void> stop() async => commands.add('stop');
+  @override
+  Future<void> seek(Duration position) async =>
+      commands.add('seek ${position.inMilliseconds}');
 }
 
 void main() {
@@ -41,6 +44,10 @@ void main() {
   late _NavigationChanges navigationChanges;
 
   Future<void> flush() => Future<void>.delayed(Duration.zero);
+  List<Map<dynamic, dynamic>> timelines() => [
+    for (final call in calls)
+      if (call.method == 'timeline') call.arguments as Map,
+  ];
   Map<dynamic, dynamic> getUpdate() =>
       calls.lastWhere((call) => call.method == 'update').arguments as Map;
   Future<void> press(String button) async {
@@ -85,13 +92,14 @@ void main() {
     messenger.setMockMethodCallHandler(_channel, null);
   });
 
-  void play({Uri? artwork}) {
+  void play({Uri? artwork, Duration? duration}) {
     handler.mediaItem.add(
       MediaItem(
         id: 'track-1',
         title: 'Song',
         artist: 'Artist',
         artUri: artwork,
+        duration: duration,
       ),
     );
     handler.playbackState.add(
@@ -198,14 +206,15 @@ void main() {
     () async {
       play();
       await flush();
-      final count = calls.length;
+      int updates() => calls.where((call) => call.method == 'update').length;
+      final count = updates();
       handler.playbackState.add(
         handler.playbackState.value.copyWith(
           updatePosition: const Duration(seconds: 10),
         ),
       );
       await flush();
-      expect(calls, hasLength(count));
+      expect(updates(), count);
       handler.playbackState.add(
         handler.playbackState.value.copyWith(playing: false),
       );
@@ -305,5 +314,69 @@ void main() {
     expect(getUpdate()['artUri'], '');
     expect(getUpdate()['artPath'], r'C:\Musify\cover.png');
     expect(getUpdate()['title'], 'Song');
+  });
+
+  test(
+    'publishes the track length and position for the progress bar',
+    () async {
+      play(duration: const Duration(minutes: 3));
+      await flush();
+      expect(timelines().last, {
+        'position': lessThan(1000),
+        'duration': 180000,
+        'speed': 1.0,
+      });
+    },
+  );
+
+  test('sends a new timeline on seek and pause, not on every tick', () async {
+    play(duration: const Duration(minutes: 3));
+    await flush();
+    final count = timelines().length;
+    handler.playbackState.add(
+      PlaybackState(
+        processingState: AudioProcessingState.ready,
+        playing: true,
+        updateTime: DateTime.now(),
+      ),
+    );
+    await flush();
+    expect(timelines(), hasLength(count));
+
+    handler.playbackState.add(
+      PlaybackState(
+        processingState: AudioProcessingState.ready,
+        playing: true,
+        updatePosition: const Duration(seconds: 90),
+        updateTime: DateTime.now(),
+      ),
+    );
+    await flush();
+    expect(timelines().last['position'], greaterThanOrEqualTo(90000));
+
+    handler.playbackState.add(
+      handler.playbackState.value.copyWith(playing: false),
+    );
+    await flush();
+    expect(timelines(), hasLength(count + 2));
+  });
+
+  test('a live stream has an empty timeline', () async {
+    play();
+    await flush();
+    expect(timelines().last['duration'], 0);
+  });
+
+  test('dragging the Windows progress bar seeks the handler', () async {
+    play(duration: const Duration(minutes: 3));
+    await flush();
+    final reply = Completer<void>();
+    await messenger.handlePlatformMessage(
+      _channel.name,
+      _channel.codec.encodeMethodCall(const MethodCall('seek', 42000)),
+      (_) => reply.complete(),
+    );
+    await reply.future;
+    expect(handler.commands, ['seek 42000']);
   });
 }
