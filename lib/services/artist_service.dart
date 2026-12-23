@@ -451,10 +451,13 @@ Future<Map<String, dynamic>?> _getArtistCatalogFromProfile(
     }
 
     final artistPlaylist = artistPlaylistData(artist, songs: catalog.songs);
-    // A refresh may immediately read this key to update another view. Finish
-    // the local write before exposing the new catalog so stale data cannot win
-    // that race.
-    await addOrUpdateData<Map>('cache', cacheKey, artistPlaylist);
+    // Don't cache a partial catalog; it would stand in for the whole one.
+    if (catalog.isComplete) {
+      // A refresh may immediately read this key to update another view. Finish
+      // the local write before exposing the new catalog so stale data cannot
+      // win that race.
+      await addOrUpdateData<Map>('cache', cacheKey, artistPlaylist);
+    }
     return artistPlaylist;
   } catch (e, stackTrace) {
     logger.log(
@@ -683,20 +686,13 @@ String _upgradeArtistThumbnailResolution(String thumbnail) {
 String normalizeArtistDisplayTitle(String value) =>
     _cleanArtistSearchTerm(value).replaceAll(RegExp(r'\s+'), ' ').trim();
 
-bool looksUnofficialArtistName(String name) {
-  final lowerName = name.toLowerCase();
-  return lowerName.contains('cover') ||
-      lowerName.contains('lyrics') ||
-      lowerName.contains('lyric') ||
-      lowerName.contains('reaction') ||
-      lowerName.contains('fan') ||
-      lowerName.contains('tribute') ||
-      lowerName.contains('karaoke') ||
-      lowerName.contains('parody') ||
-      lowerName.contains('nightcore') ||
-      lowerName.contains('sped up') ||
-      lowerName.contains('slowed');
-}
+final _unofficialArtistName = RegExp(
+  r'\b(?:covers?|lyrics?|reactions?|fans?|tributes?|karaoke|parody|nightcore|sped up|slowed)\b',
+);
+
+/// Whole words only: "Fancy" and "Recovery" are artists, "Queen Fans" is not.
+bool looksUnofficialArtistName(String name) =>
+    _unofficialArtistName.hasMatch(name.toLowerCase());
 
 List<Map<String, dynamic>> dedupeArtistCatalogSongs(
   List<Map<String, dynamic>> songs,
