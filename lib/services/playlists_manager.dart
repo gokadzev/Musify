@@ -686,6 +686,12 @@ String movePlaylistToFolder(
   BuildContext context,
 ) {
   try {
+    // Move the stored playlist, not a possibly stale copy.
+    if (playlist['source'] == 'user-created') {
+      playlist =
+          _findCustomPlaylist(playlist['ytid']?.toString() ?? '')?.playlist ??
+          playlist;
+    }
     final updatedFolders = List<Map>.from(userPlaylistFolders.value);
     final updatedCustomPlaylists = List<Map>.from(userCustomPlaylists.value);
     final updatedYoutubePlaylists = List<String>.from(userPlaylists.value);
