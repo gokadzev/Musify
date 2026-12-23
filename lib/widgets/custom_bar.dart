@@ -20,6 +20,9 @@
  */
 
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/widgets/shapes/four_sided_cookie_shape.dart';
 
 class CustomBar extends StatelessWidget {
@@ -53,10 +56,20 @@ class CustomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final effectiveIconColor = iconColor ?? colorScheme.onSecondaryContainer;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+    final effectiveIconColor =
+        iconColor ??
+        (isMusicUniverse
+            ? muTokens!.primaryAccent
+            : colorScheme.onSecondaryContainer);
 
     return Material(
-      color: backgroundColor ?? colorScheme.surfaceContainerLow,
+      color:
+          backgroundColor ??
+          (isMusicUniverse
+              ? muTokens!.cardSurface
+              : colorScheme.surfaceContainerLow),
       borderRadius: borderRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -67,11 +80,30 @@ class CustomBar extends StatelessWidget {
           child: Row(
             children: [
               leading ??
-                  FourSidedCookieShape(
-                    size: 52,
-                    color: colorScheme.secondaryContainer,
-                    child: Icon(tileIcon, size: 26, color: effectiveIconColor),
-                  ),
+                  (isMusicUniverse
+                      ? Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: muTokens!.surfaceElevated,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: muTokens.cardBorder),
+                          ),
+                          child: Icon(
+                            tileIcon,
+                            size: 22,
+                            color: effectiveIconColor,
+                          ),
+                        )
+                      : FourSidedCookieShape(
+                          size: 52,
+                          color: colorScheme.secondaryContainer,
+                          child: Icon(
+                            tileIcon,
+                            size: 26,
+                            color: effectiveIconColor,
+                          ),
+                        )),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

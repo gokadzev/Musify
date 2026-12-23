@@ -19,9 +19,14 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/formatter.dart';
 
 PositionData _positionData = PositionData(
@@ -69,10 +74,30 @@ class _PositionSliderState extends State<PositionSlider> {
         final currentValue = _isDragging
             ? _dragValue
             : _positionData.position.inSeconds.toDouble();
+        final isThemed = interfaceStyleNotifier.value.isThemed;
+        final tokens = isThemed ? MusicUniverseTokens.of(context) : null;
+        final progress = maxDuration > 0
+            ? (currentValue / maxDuration).clamp(0.0, 1.0)
+            : 0.0;
 
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            if (isThemed)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: SizedBox(
+                  height: 30,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _WaveformProgressPainter(
+                      progress: progress,
+                      activeColor: tokens!.primaryAccent,
+                      inactiveColor: tokens.divider,
+                    ),
+                  ),
+                ),
+              ),
             Slider(
               value: currentValue.clamp(0.0, maxDuration),
               onChanged: (value) {
@@ -117,4 +142,54 @@ class _PositionSliderState extends State<PositionSlider> {
       ),
     );
   }
+}
+
+class _WaveformProgressPainter extends CustomPainter {
+  const _WaveformProgressPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const barCount = 44;
+    final step = size.width / barCount;
+    final barWidth = (step * 0.52).clamp(2.0, 4.0);
+    final midY = size.height / 2;
+
+    final paint = Paint()
+      ..strokeWidth = barWidth
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < barCount; i++) {
+      final t = i / (barCount - 1);
+      final envelope = math.sin(t * math.pi);
+      final harmonic = (0.45 + 0.55 * math.sin(i * 1.15).abs());
+      final halfHeight = (3.0 + envelope * harmonic * (size.height * 0.42))
+          .clamp(2.5, size.height * 0.48);
+
+      final isPlayed = t <= progress;
+      paint.color = isPlayed
+          ? activeColor
+          : inactiveColor.withValues(alpha: 0.55);
+
+      final x = i * step + step / 2;
+      canvas.drawLine(
+        Offset(x, midY - halfHeight),
+        Offset(x, midY + halfHeight),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WaveformProgressPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }

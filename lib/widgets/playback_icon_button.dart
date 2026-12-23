@@ -24,6 +24,9 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 
 class PlaybackIconButton extends StatelessWidget {
   const PlaybackIconButton({
@@ -43,6 +46,10 @@ class PlaybackIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final muTokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
+    final effectiveIconColor = isMusicUniverse ? Colors.white : iconColor;
+
     return StreamBuilder<PlaybackState>(
       stream: audioHandler.playbackState.distinct((previous, current) {
         // Only rebuild if relevant state changes
@@ -65,7 +72,7 @@ class PlaybackIconButton extends StatelessWidget {
             height: iconSize,
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(iconColor),
+              valueColor: AlwaysStoppedAnimation<Color>(effectiveIconColor),
             ),
           );
           onPressed = null;
@@ -73,7 +80,7 @@ class PlaybackIconButton extends StatelessWidget {
         } else if (processingState == AudioProcessingState.completed) {
           iconWidget = Icon(
             FluentIcons.arrow_counterclockwise_24_regular,
-            color: iconColor,
+            color: effectiveIconColor,
             size: iconSize,
           );
           onPressed = () => audioHandler.playAgain();
@@ -83,17 +90,17 @@ class PlaybackIconButton extends StatelessWidget {
             isPlaying
                 ? FluentIcons.pause_24_regular
                 : FluentIcons.play_24_regular,
-            color: iconColor,
+            color: effectiveIconColor,
             size: iconSize,
           );
           onPressed = isPlaying ? audioHandler.pause : audioHandler.play;
           semanticLabel = isPlaying ? context.l10n!.pause : context.l10n!.play;
         }
 
-        return RawMaterialButton(
+        final button = RawMaterialButton(
           elevation: 0,
           onPressed: onPressed,
-          fillColor: backgroundColor,
+          fillColor: isMusicUniverse ? Colors.transparent : backgroundColor,
           splashColor: Colors.transparent,
           padding: padding ?? EdgeInsets.all(iconSize * 0.35),
           shape: shape,
@@ -107,6 +114,30 @@ class PlaybackIconButton extends StatelessWidget {
             button: true,
             child: iconWidget,
           ),
+        );
+
+        if (!isMusicUniverse) return button;
+
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: shape,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                muTokens!.accentGradientStart,
+                muTokens.accentGradientEnd,
+              ],
+            ),
+            shadows: [
+              BoxShadow(
+                color: muTokens.primaryAccent.withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: button,
         );
       },
     );

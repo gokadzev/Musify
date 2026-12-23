@@ -21,6 +21,7 @@
 
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -30,10 +31,14 @@ import 'package:musify/database/radio_stations.db.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/radio_model.dart';
+import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/theme/interface_style.dart';
+import 'package:musify/theme/music_universe_tokens.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/widgets/artist_bar.dart';
@@ -118,6 +123,9 @@ class _SearchPageState extends State<SearchPage> {
 
   /// The query the current results belong to. Empty means "no search active".
   String _activeQuery = '';
+
+  /// Filter index for Music Universe Explore chips (0 = All, 1 = Songs, 2 = Playlists, 3 = Albums, 4 = Artists).
+  int _selectedFilterIndex = 0;
 
   Timer? _debounce;
   int _searchRequestId = 0;
@@ -322,30 +330,186 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final showQueries = _suggestions.isNotEmpty || _activeQuery.isEmpty;
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final tokens = isMusicUniverse ? MusicUniverseTokens.of(context) : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n!.search)),
+      appBar: isGoldenHour ? null : AppBar(title: Text(context.l10n!.search)),
       body: SingleChildScrollView(
-        padding: commonSingleChildScrollViewPadding,
+        padding: isGoldenHour
+            ? EdgeInsets.zero
+            : commonSingleChildScrollViewPadding,
         child: Column(
           children: [
-            CustomSearchBar(
-              loadingProgressNotifier: _loading,
-              controller: _searchBar,
-              focusNode: _inputNode,
-              labelText: '${context.l10n!.search}...',
-              onChanged: _onChanged,
-              onSubmitted: (_) => _submit(),
+            if (isGoldenHour)
+              SizedBox(
+                height: 202,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(
+                      'assets/images/gh_search_hero.png',
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.0, 0.52, 1.0],
+                          colors: [
+                            tokens!.background.withValues(alpha: 0.28),
+                            tokens.background.withValues(alpha: 0.45),
+                            tokens.background,
+                          ],
+                        ),
+                      ),
+                    ),
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Row(
+                              children: [
+                                for (var i = 0; i < 5; i++) ...[
+                                  Container(
+                                    width: 3,
+                                    height:
+                                        const [9.0, 18.0, 12.0, 20.0, 10.0][i],
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(2),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          tokens.accentGradientStart,
+                                          tokens.accentGradientEnd,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (i < 4) const SizedBox(width: 2.5),
+                                ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Musify.',
+                                  style: TextStyle(
+                                    fontFamily: 'PlayfairDisplay',
+                                    color: tokens.textPrimary,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Text(
+                              context.l10n!.search,
+                              style: TextStyle(
+                                fontFamily: 'PlayfairDisplay',
+                                color: tokens.textPrimary,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${context.l10n!.songs}, ${context.l10n!.artists.toLowerCase()}, ${context.l10n!.playlists.toLowerCase()}',
+                              style: TextStyle(
+                                color: tokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: isGoldenHour
+                  ? commonSingleChildScrollViewPadding
+                  : EdgeInsets.zero,
+              child: Column(
+                children: [
+                  CustomSearchBar(
+                    loadingProgressNotifier: _loading,
+                    controller: _searchBar,
+                    focusNode: _inputNode,
+                    labelText: '${context.l10n!.search}...',
+                    onChanged: _onChanged,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  if (isMusicUniverse && !showQueries)
+                    _buildMusicUniverseFilterChips(context),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: showQueries
+                        ? _buildQueries()
+                        : _buildResults(context, primaryColor),
+                  ),
+                  const MiniPlayerBottomSpace(),
+                ],
+              ),
             ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: showQueries
-                  ? _buildQueries()
-                  : _buildResults(context, primaryColor),
-            ),
-            const MiniPlayerBottomSpace(),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMusicUniverseFilterChips(BuildContext context) {
+    final tokens = MusicUniverseTokens.of(context);
+    final l10n = context.l10n!;
+    final chips = [
+      (label: l10n.all, icon: FluentIcons.checkmark_24_regular),
+      (label: l10n.songs, icon: FluentIcons.music_note_2_24_regular),
+      (label: l10n.playlists, icon: FluentIcons.apps_list_24_regular),
+      (label: l10n.albums, icon: FluentIcons.cd_16_regular),
+      (label: l10n.artists, icon: FluentIcons.person_24_regular),
+    ];
+    return SizedBox(
+      height: 46,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 10),
+        itemCount: chips.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final selected = _selectedFilterIndex == index;
+          final chip = chips[index];
+          return ChoiceChip(
+            showCheckmark: false,
+            avatar: Icon(
+              chip.icon,
+              size: 16,
+              color: selected ? tokens.onAccent : tokens.textPrimary,
+            ),
+            label: Text(chip.label),
+            selected: selected,
+            onSelected: (_) => setState(() => _selectedFilterIndex = index),
+            selectedColor: tokens.primaryAccent,
+            backgroundColor: tokens.cardSurface,
+            shape: const StadiumBorder(),
+            side: BorderSide(
+              color: selected ? tokens.primaryAccent : tokens.cardBorder,
+            ),
+            labelStyle: TextStyle(
+              color: selected ? tokens.onAccent : tokens.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          );
+        },
       ),
     );
   }
@@ -383,10 +547,18 @@ class _SearchPageState extends State<SearchPage> {
     final l10n = context.l10n!;
     final results = _results;
 
+    final isMusicUniverse = interfaceStyleNotifier.value.isThemed;
+    final isGoldenHour =
+        interfaceStyleNotifier.value == InterfaceStyle.goldenHour;
+    final filter = isMusicUniverse ? _selectedFilterIndex : 0;
+
     return Column(
       key: const ValueKey('results'),
       children: [
-        ..._section<Map<String, dynamic>>(
+        if ((filter == 0 || filter == 4) && isGoldenHour && results.artists.isNotEmpty)
+          _buildGoldenHourArtistsCarousel(context, results.artists)
+        else if (filter == 0 || filter == 4)
+          ..._section<Map<String, dynamic>>(
           title: l10n.artists,
           icon: FluentIcons.person_24_filled,
           color: primaryColor,
@@ -408,7 +580,8 @@ class _SearchPageState extends State<SearchPage> {
             );
           },
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 1)
+          ..._section<dynamic>(
           title: l10n.songs,
           icon: FluentIcons.music_note_1_24_filled,
           color: primaryColor,
@@ -421,7 +594,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 3)
+          ..._section<dynamic>(
           title: l10n.albums,
           icon: FluentIcons.album_24_filled,
           color: primaryColor,
@@ -436,7 +610,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<dynamic>(
+        if (filter == 0 || filter == 2)
+          ..._section<dynamic>(
           title: l10n.playlists,
           icon: FluentIcons.text_bullet_list_24_filled,
           color: primaryColor,
@@ -451,7 +626,8 @@ class _SearchPageState extends State<SearchPage> {
             borderRadius: borderRadius,
           ),
         ),
-        ..._section<RadioStation>(
+        if (filter == 0)
+          ..._section<RadioStation>(
           title: l10n.radioStations,
           icon: FluentIcons.speaker_2_24_filled,
           color: primaryColor,
@@ -516,6 +692,151 @@ class _SearchPageState extends State<SearchPage> {
         onCancel: () => Navigator.of(dialogContext).pop(false),
         onSubmit: () => Navigator.of(dialogContext).pop(true),
       ),
+    );
+  }
+
+  Widget _buildGoldenHourArtistsCarousel(
+    BuildContext context,
+    List<Map<String, dynamic>> artists,
+  ) {
+    final tokens = MusicUniverseTokens.of(context);
+    final count = artists.length.clamp(0, _maxArtists);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+          child: Row(
+            children: [
+              Icon(
+                FluentIcons.person_24_filled,
+                color: tokens.primaryAccent,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                context.l10n!.artists,
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 82,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: count,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final artist = artists[index];
+              final artistId =
+                  artist['ytid']?.toString() ??
+                  artist['title']?.toString() ??
+                  '';
+              final title = normalizeArtistDisplayTitle(
+                artist['title']?.toString() ?? context.l10n!.artist,
+              );
+              final image =
+                  normalizeArtistThumbnailUrl(artist['image']?.toString()) ??
+                  '';
+              return InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: artistId.isEmpty
+                    ? null
+                    : () => context.push(
+                        '${NavigationManager.searchPath}/artist/${Uri.encodeComponent(artistId)}',
+                        extra: artist,
+                      ),
+                child: Ink(
+                  width: 210,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        tokens.cardSurface,
+                        const Color(0xFF1A2221),
+                      ],
+                    ),
+                    border: Border.all(color: tokens.cardBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: tokens.surfaceElevated,
+                        backgroundImage: image.isNotEmpty
+                            ? CachedNetworkImageProvider(image)
+                            : null,
+                        child: image.isEmpty
+                            ? Icon(
+                                FluentIcons.person_24_regular,
+                                color: tokens.primaryAccent,
+                              )
+                              : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: tokens.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              context.l10n!.artist,
+                              style: TextStyle(
+                                color: tokens.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: tokens.primaryAccent.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        child: Icon(
+                          FluentIcons.play_16_filled,
+                          color: tokens.primaryAccent,
+                          size: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 }

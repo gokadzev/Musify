@@ -50,6 +50,7 @@ import 'package:musify/services/storage_migration_service.dart';
 import 'package:musify/services/update_manager.dart';
 import 'package:musify/services/windows_media_controls.dart';
 import 'package:musify/theme/app_themes.dart';
+import 'package:musify/theme/interface_style.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/language_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
@@ -79,12 +80,14 @@ class Musify extends StatefulWidget {
     Locale? newLocale,
     Color? newAccentColor,
     bool? useSystemColor,
+    InterfaceStyle? newInterfaceStyle,
   }) async {
     context.findAncestorStateOfType<_MusifyState>()!.changeSettings(
       newThemeMode: newThemeMode,
       newLocale: newLocale,
       newAccentColor: newAccentColor,
       systemColorStatus: useSystemColor,
+      newInterfaceStyle: newInterfaceStyle,
     );
   }
 
@@ -98,11 +101,15 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
     Locale? newLocale,
     Color? newAccentColor,
     bool? systemColorStatus,
+    InterfaceStyle? newInterfaceStyle,
   }) {
     setState(() {
       if (newThemeMode != null) {
         themeMode = newThemeMode;
         brightness = getBrightnessFromThemeMode(newThemeMode);
+      }
+      if (newInterfaceStyle != null) {
+        interfaceStyleNotifier.value = newInterfaceStyle;
       }
       if (newLocale != null) {
         languageSetting = newLocale;
@@ -175,6 +182,10 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
           'assets/licenses/paytone.txt',
         );
         yield LicenseEntryWithLineBreaks(['paytoneOne'], license);
+        final jakartaLicense = await rootBundle.loadString(
+          'assets/licenses/plus_jakarta_sans.txt',
+        );
+        yield LicenseEntryWithLineBreaks(['PlusJakartaSans'], jakartaLicense);
       });
     } catch (e, stackTrace) {
       logger.log(

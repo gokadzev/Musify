@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/services/local_files_service.dart';
+import 'package:musify/theme/interface_style.dart';
 import 'package:musify/utilities/language_utils.dart';
 
 // Preferences
@@ -43,6 +44,10 @@ final useSystemColor = ValueNotifier<bool>(
 
 final usePureBlackColor = ValueNotifier<bool>(
   Hive.box('settings').get('usePureBlackColor', defaultValue: false),
+);
+
+final interfaceStyleNotifier = ValueNotifier<InterfaceStyle>(
+  parseInterfaceStyle(Hive.box('settings').get('interfaceStyle')),
 );
 
 final offlineMode = ValueNotifier<bool>(
@@ -165,6 +170,9 @@ void reloadSettingsFromStorage() {
   usePureBlackColor.value = settings.get(
     'usePureBlackColor',
     defaultValue: false,
+  );
+  interfaceStyleNotifier.value = parseInterfaceStyle(
+    settings.get('interfaceStyle'),
   );
   offlineMode.value = settings.get('offlineMode', defaultValue: false);
   wrappedEnabled.value = settings.get('wrappedEnabled', defaultValue: true);
