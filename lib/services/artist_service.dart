@@ -140,7 +140,8 @@ Future<Map<String, dynamic>?> resolveArtist(
         stackTrace: stackTrace,
       );
     }
-  } else if (normalizedLookup != normalizedSourceSongId) {
+  } else if (normalizedLookup != normalizedSourceSongId &&
+      !isPlaceholderChannelId(normalizedLookup)) {
     addAliases(normalizedLookup);
   }
 
@@ -148,7 +149,10 @@ Future<Map<String, dynamic>?> resolveArtist(
     terms,
     trustedLookupId: normalizedLookup,
     preferredImage: preferredImage,
-    allowFirstResultForTrustedSeed: preferredVerified && displayName != null,
+    allowFirstResultForTrustedSeed:
+        preferredVerified &&
+        displayName != null &&
+        !isPlaceholderChannelId(normalizedLookup),
   );
 
   if (artist == null) {
@@ -174,7 +178,12 @@ Future<Map<String, dynamic>?> getArtistProfile(
   bool preferredVerified = false,
 }) async {
   try {
-    final lookup = artistId.trim();
+    // A placeholder id names no channel, so fall back to the artist name.
+    final trimmed = artistId.trim();
+    final name = preferredName?.trim() ?? '';
+    final lookup = isPlaceholderChannelId(trimmed) && name.isNotEmpty
+        ? name
+        : trimmed;
     final isChannelLookup = _isChannelId(lookup);
 
     // A channel id is read straight away: one browse answers both who the
@@ -202,7 +211,7 @@ Future<Map<String, dynamic>?> getArtistProfile(
       preferredImage: preferredImage,
       sourceSongId: sourceSongId,
       sourceVideoAuthor: sourceVideoAuthor,
-      preferredVerified: preferredVerified,
+      preferredVerified: preferredVerified && !isPlaceholderChannelId(trimmed),
     );
 
     if (artist == null) {
@@ -993,4 +1002,5 @@ String _canonicalArtistName(String value) {
   return lower.replaceAll(ArtistPatterns.multipleSpaces, '');
 }
 
-bool _isChannelId(String value) => ChannelId.validateChannelId(value);
+bool _isChannelId(String value) =>
+    !isPlaceholderChannelId(value) && ChannelId.validateChannelId(value);

@@ -19,6 +19,12 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+/// The channel id a search result carries when the real one is unknown.
+const String placeholderChannelId = 'UC0000000000000000000000';
+
+bool isPlaceholderChannelId(String value) =>
+    value.trim() == placeholderChannelId;
+
 /// Cache versioning constants for artist-related data
 const int artistCatalogCacheVersion = 16;
 const int artistSearchCacheVersion = 10;
