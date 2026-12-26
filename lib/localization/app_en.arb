@@ -2,6 +2,7 @@
   "about": "About",
   "accentChangeMsg": "Accent color updated successfully",
   "accentColor": "Accent color",
+  "accounts": "Accounts",
   "add": "Add",
   "addPlaylist": "Add playlist",
   "addToLikedPlaylists": "Add to liked playlists",
@@ -530,5 +531,39 @@
   "removeLocalFile": "Remove from this list",
   "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "YouTube playlist link or ID"
+  "youtubeMusic": "YouTube Music",
+  "youtubePlaylistLinkOrId": "YouTube playlist link or ID",
+  "ytmAllPlaysSent": "All plays sent",
+  "ytmHistory": "History",
+  "ytmHistoryThreshold": "Count a play after",
+  "ytmNotSignedIn": "Not signed in",
+  "ytmPendingPlays": "{count, plural, =1{1 play waiting to be sent} other{{count} plays waiting to be sent}}",
+  "@ytmPendingPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ytmSendHistory": "Add plays to YouTube Music history",
+  "ytmSendHistoryDescription": "Only YouTube songs are sent. Radio stations and local files never are.",
+  "ytmSessionExpired": "Session expired, sign in again",
+  "ytmSignedIn": "Signed in to YouTube Music",
+  "ytmSignedInAs": "Signed in as {name}",
+  "@ytmSignedInAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ytmSignIn": "Sign in with Google",
+  "ytmSignInExplanation": "Optional. Sign in to add what you play in Musify to your YouTube Music history, so your recommendations and recaps include it. Nothing is sent until you turn it on, and Musify works the same without an account.",
+  "ytmSignInFailed": "Sign-in did not complete. Please try again.",
+  "ytmSignInWarning": "You sign in on Google's own page: Musify never sees your password. The session is kept encrypted on this device only. It gives access to your Google account, and Google may sign it out or ask you to confirm it at any time. This uses the unofficial YouTube Music web interface.",
+  "ytmSignOut": "Sign out",
+  "ytmSignOutConfirm": "Sign out of YouTube Music on this device? Plays not sent yet will be discarded.",
+  "ytmThresholdHalf": "Half of the song",
+  "ytmThresholdStart": "A few seconds, like YouTube Music",
+  "ytmThresholdThirtySeconds": "30 seconds, or half of a shorter song"
 }
