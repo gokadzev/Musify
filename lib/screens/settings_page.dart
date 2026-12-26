@@ -29,6 +29,7 @@ import 'package:musify/main.dart';
 import 'package:musify/screens/local_sync_page.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/crossfade.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_sync_service.dart';
@@ -68,6 +69,7 @@ class SettingsPage extends StatelessWidget {
           activatedColor,
           inactivatedColor,
         ),
+        _buildPlaybackSection(context),
         if (!offlineMode.value) _buildOnlineFeaturesSection(context),
         const LocalSyncSettingsSection(),
         _buildOthersSection(context),
@@ -280,6 +282,127 @@ class SettingsPage extends StatelessWidget {
             },
           ),
       ],
+    );
+  }
+
+  Widget _buildPlaybackSection(BuildContext context) {
+    return Column(
+      children: [
+        SectionHeader(
+          title: context.l10n!.playback,
+          icon: FluentIcons.music_note_2_24_filled,
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: crossfadeEnabled,
+          builder: (_, value, __) {
+            return CustomBar(
+              context.l10n!.blendSongs,
+              FluentIcons.music_note_2_24_filled,
+              description: context.l10n!.blendSongsDescription,
+              borderRadius: commonCustomBarRadiusFirst,
+              trailing: Switch(
+                value: value,
+                onChanged: (value) => _toggleCrossfade(context, value),
+              ),
+            );
+          },
+        ),
+        ValueListenableBuilder<int>(
+          valueListenable: crossfadeDurationSeconds,
+          builder: (_, value, __) {
+            return CustomBar(
+              context.l10n!.blendLength,
+              FluentIcons.timer_24_regular,
+              description: context.l10n!.blendLengthDescription,
+              trailing: Text(
+                context.l10n!.blendSeconds(value),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: () => _showCrossfadeDurationPicker(context),
+            );
+          },
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: crossfadeOnSkip,
+          builder: (_, value, __) {
+            return CustomBar(
+              context.l10n!.blendOnSkip,
+              FluentIcons.arrow_swap_24_regular,
+              description: context.l10n!.blendOnSkipDescription,
+              borderRadius: commonCustomBarRadiusLast,
+              trailing: Switch(
+                value: value,
+                onChanged: (value) => _toggleCrossfadeOnSkip(context, value),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _toggleCrossfade(BuildContext context, bool value) {
+    addOrUpdateData<bool>('settings', 'crossfadeEnabled', value);
+    crossfadeEnabled.value = value;
+    showToast(context, context.l10n!.settingChangedMsg);
+  }
+
+  void _toggleCrossfadeOnSkip(BuildContext context, bool value) {
+    addOrUpdateData<bool>('settings', 'crossfadeOnSkip', value);
+    crossfadeOnSkip.value = value;
+    showToast(context, context.l10n!.settingChangedMsg);
+  }
+
+  void _showCrossfadeDurationPicker(BuildContext context) {
+    final options = [
+      for (
+        var seconds = crossfadeMinSeconds;
+        seconds <= crossfadeMaxSeconds;
+        seconds++
+      )
+        seconds,
+    ];
+
+    Widget buildDurationBar(int seconds) {
+      return BottomSheetBar(
+        context.l10n!.blendSeconds(seconds),
+        () {
+          crossfadeDurationSeconds.value = seconds;
+          addOrUpdateData<int>('settings', 'crossfadeDurationSeconds', seconds);
+          showToast(context, context.l10n!.settingChangedMsg);
+          _closePicker(context);
+        },
+        crossfadeDurationSeconds.value == seconds,
+        icon: FluentIcons.timer_24_regular,
+      );
+    }
+
+    if (isDesktopPlatform) {
+      _showPickerDialog(
+        context,
+        title: context.l10n!.blendLength,
+        height: 420,
+        content: ListView.builder(
+          padding: commonListViewBottomPadding,
+          itemCount: options.length,
+          itemBuilder: (context, index) => buildDurationBar(options[index]),
+        ),
+      );
+      return;
+    }
+
+    showCustomBottomSheet(
+      context,
+      ListView.builder(
+        shrinkWrap: true,
+        physics: const BouncingScrollPhysics(),
+        padding: commonListViewBottomPadding,
+        itemCount: options.length,
+        itemBuilder: (context, index) => buildDurationBar(options[index]),
+      ),
     );
   }
 

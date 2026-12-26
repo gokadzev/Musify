@@ -24,6 +24,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
+import 'package:musify/services/crossfade.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/utilities/language_utils.dart';
 
@@ -75,6 +76,28 @@ final showAudioQualityBadge = ValueNotifier<bool>(
 
 final syncedLyricsEnabled = ValueNotifier<bool>(
   Hive.box('settings').get('syncedLyricsEnabled', defaultValue: true),
+);
+
+// Music blending (crossfade) settings. On by default, 6 seconds, and a skip
+// stays instant unless the user turns on blend on skip.
+final crossfadeEnabled = ValueNotifier<bool>(
+  parseCrossfadeSwitch(
+    Hive.box('settings').get('crossfadeEnabled', defaultValue: null),
+    fallback: crossfadeEnabledDefault,
+  ),
+);
+
+final crossfadeDurationSeconds = ValueNotifier<int>(
+  parseCrossfadeSeconds(
+    Hive.box('settings').get('crossfadeDurationSeconds', defaultValue: null),
+  ),
+);
+
+final crossfadeOnSkip = ValueNotifier<bool>(
+  parseCrossfadeSwitch(
+    Hive.box('settings').get('crossfadeOnSkip', defaultValue: null),
+    fallback: crossfadeOnSkipDefault,
+  ),
 );
 
 List<double> _readEqualizerGains() {
@@ -189,6 +212,17 @@ void reloadSettingsFromStorage() {
   syncedLyricsEnabled.value = settings.get(
     'syncedLyricsEnabled',
     defaultValue: true,
+  );
+  crossfadeEnabled.value = parseCrossfadeSwitch(
+    settings.get('crossfadeEnabled', defaultValue: null),
+    fallback: crossfadeEnabledDefault,
+  );
+  crossfadeDurationSeconds.value = parseCrossfadeSeconds(
+    settings.get('crossfadeDurationSeconds', defaultValue: null),
+  );
+  crossfadeOnSkip.value = parseCrossfadeSwitch(
+    settings.get('crossfadeOnSkip', defaultValue: null),
+    fallback: crossfadeOnSkipDefault,
   );
   equalizerEnabled.value = settings.get(
     'equalizerEnabled',

@@ -37,6 +37,20 @@
   "backupError": "Error occurred while backing up data",
   "backupUserData": "Backup user data",
   "becomeSponsor": "Become a sponsor",
+  "blendLength": "Blend length",
+  "blendLengthDescription": "How long each blend lasts, from 1 to 12 seconds.",
+  "blendOnSkip": "Blend when I skip",
+  "blendOnSkipDescription": "Start the blend right away when you tap next or previous. Leave this off for an instant skip.",
+  "blendSeconds": "{seconds, plural, =1{1 second} other{{seconds} seconds}}",
+  "@blendSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "blendSongs": "Blend songs into each other",
+  "blendSongsDescription": "Fade the end of one song into the start of the next. Songs from the same album and artist still play without a fade.",
   "cacheMsg": "Cache cleared",
   "cancel": "Cancel",
   "cancellingDownload": "Cancelling download...",
@@ -192,6 +206,7 @@
   "pinnedPlaylists": "Pinned",
   "pinnedPlaylistsLimit": "You can pin up to 5 playlists or albums",
   "play": "Play",
+  "playback": "Playback",
   "playNext": "Play next",
   "playlist": "Playlist",
   "playlistAlreadyDownloaded": "Playlist already downloaded",
