@@ -193,7 +193,12 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   bool get shouldContinuePlayback =>
       _currentLoadingIndex >= 0 ? _queuePlayWhenReady : audioPlayer.playing;
 
-  bool get hasPrevious => _currentQueueIndex > 0 || _historyList.isNotEmpty;
+  bool get _wrapsToLastSong =>
+      repeatNotifier.value == AudioServiceRepeatMode.all &&
+      _queueList.length > 1;
+
+  bool get hasPrevious =>
+      _currentQueueIndex > 0 || _historyList.isNotEmpty || _wrapsToLastSong;
 
   bool get canSkipToNext =>
       _hasCurrentQueueIndex &&
@@ -2552,6 +2557,12 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           _currentQueueIndex - 1,
           playWhenReady: playWhenReady,
         );
+      } else if (_wrapsToLastSong) {
+        // Wrap before the history, or its copy grows the queue every press.
+        await _playFromQueue(
+          _queueList.length - 1,
+          playWhenReady: playWhenReady,
+        );
       } else if (_historyList.isNotEmpty) {
         final lastSong = cloneMap(_historyList.removeAt(0));
         _queueList.insert(0, lastSong);
@@ -2560,13 +2571,6 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         _currentLoadingTransitionId = -1;
         _updateQueueMediaItems();
         await _playFromQueue(0, playWhenReady: playWhenReady);
-      } else if (repeatNotifier.value == AudioServiceRepeatMode.all &&
-          _queueList.length > 1) {
-        // The queue repeats, so previous wraps like next does.
-        await _playFromQueue(
-          _queueList.length - 1,
-          playWhenReady: playWhenReady,
-        );
       }
 
       _cleanupOldPreloadedSongs();
