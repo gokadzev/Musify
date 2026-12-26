@@ -431,6 +431,11 @@ class SettingsPage extends StatelessWidget {
           onTap: () => context.push('/settings/import-spotify-playlist'),
         ),
         CustomBar(
+          context.l10n!.musicServer,
+          FluentIcons.server_24_regular,
+          onTap: () => context.push('/settings/music-server'),
+        ),
+        CustomBar(
           context.l10n!.backupUserData,
           FluentIcons.cloud_sync_24_regular,
           onTap: () => _backupUserData(context),
