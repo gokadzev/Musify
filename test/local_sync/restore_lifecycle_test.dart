@@ -123,6 +123,34 @@ void main() {
     expect(changed, isTrue);
     expect(Hive.box('user').get('likedSongs'), ['restored']);
   });
+  testWidgets('restores a single renamed library file on its own', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final sourceUser = await Hive.openBox('sourceuser');
+      await sourceUser.put('likedSongs', ['restored']);
+      await sourceUser.put('customPlaylists', [
+        {'title': 'test', 'list': []},
+      ]);
+      await sourceUser.flush();
+      await Hive.box('settings').put('theme', 'keep');
+      // The name Android gives a second copy of the same backup.
+      FilePickerPlatform.instance = FakePicker([
+        MemoryFile('user (1).hive', await File(sourceUser.path!).readAsBytes()),
+      ]);
+    });
+    final context = await contextFor(tester);
+    var changed = false;
+    final result = await tester.runAsync(
+      () => restoreData(context, onStorageChanged: (value) => changed = value),
+    );
+    expect(result!.success, isTrue);
+    expect(changed, isTrue);
+    expect(Hive.box('user').get('likedSongs'), ['restored']);
+    expect(Hive.box('user').get('customPlaylists').single['title'], 'test');
+    expect(Hive.box('settings').get('theme'), 'keep');
+  });
+
   for (final failRollback in [false, true]) {
     testWidgets(
       'a failed restore reports whether rollback failed: $failRollback',

@@ -6,6 +6,21 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:musify/services/data_manager.dart';
 
 void main() {
+  group('boxNameForBackupFile', () {
+    test('matches a plain backup and an Android copy name', () {
+      expect(boxNameForBackupFile('user.hive'), 'user');
+      expect(boxNameForBackupFile('user (1).hive'), 'user');
+      expect(boxNameForBackupFile('settings (2).hive'), 'settings');
+      expect(boxNameForBackupFile('USER.HIVE'), 'user');
+      expect(boxNameForBackupFile('user_1.hive'), 'user');
+    });
+    test('ignores a name that only starts with a box name', () {
+      expect(boxNameForBackupFile('usercache.hive'), isNull);
+      expect(boxNameForBackupFile('settingsbackup.hive'), isNull);
+      expect(boxNameForBackupFile('other.hive'), isNull);
+    });
+  });
+
   late Directory root;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('musify_backup_test');

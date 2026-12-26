@@ -292,11 +292,48 @@ const _localSyncSettings = [
 @visibleForTesting
 Future<void> Function(String stage)? restoreFault;
 
+/// The boxes a backup can hold. The library lives in `user`; `settings` is
+/// optional, because a backup that has only the library must still restore.
+const _restorableBoxNames = ['user', 'settings'];
+
+/// Keys that only the `user` (library) box holds. They identify a backup whose
+/// file name gives no hint.
+const _userBoxKeys = [
+  'likedSongs',
+  'likedRadioStations',
+  'customPlaylists',
+  'playlists',
+  'likedPlaylists',
+  'playlistFolders',
+  'pinnedPlaylistIds',
+  'recentlyPlayedSongs',
+  'searchHistory',
+  'listeningStats',
+];
+
+/// Maps a picked file name to its box. Android adds a suffix to a duplicate
+/// name (`user (1).hive`), and older builds wrote `user_1.hive`, so only the
+/// prefix before the separator counts.
+@visibleForTesting
+String? boxNameForBackupFile(String fileName) {
+  final base = fileName
+      .toLowerCase()
+      .replaceAll(RegExp(r'\.hive$'), '')
+      .trim();
+  for (final boxName in _restorableBoxNames) {
+    if (base == boxName) return boxName;
+    if (!base.startsWith(boxName)) continue;
+    final rest = base.substring(boxName.length);
+    if (RegExp(r'^[\s_\-(\[]').hasMatch(rest)) return boxName;
+  }
+  return null;
+}
+
 Future<({String message, bool success})> restoreData(
   BuildContext context, {
   void Function(bool changed)? onStorageChanged,
 }) async {
-  final boxNames = ['user', 'settings'];
+  // file_picker 13 lets the user select one or more files with one call.
   final result = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['hive'],
@@ -307,23 +344,31 @@ Future<({String message, bool success})> restoreData(
   }
 
   final selectedFiles = <String, PlatformFile>{};
-  for (final boxName in boxNames) {
-    final backupFile = result
-        .where(
-          (file) =>
-              file.name == '$boxName.hive' ||
-              file.name.startsWith('${boxName}_'),
-        )
-        .firstOrNull;
-    if (backupFile == null) {
-      return (
-        message: '${context.l10n!.chooseBackupFiles} ($boxName.hive)!',
-        success: false,
-      );
+  for (final file in result) {
+    final boxName = boxNameForBackupFile(file.name);
+    if (boxName != null && !selectedFiles.containsKey(boxName)) {
+      selectedFiles[boxName] = file;
     }
-    selectedFiles[boxName] = backupFile;
   }
 
+  // A single file with no telling name: read its keys so a library backup is
+  // never written over the settings box.
+  if (selectedFiles.isEmpty && result.length == 1) {
+    final single = result.single;
+    final keys = await readHiveBackupKeys(await _readPickedFile(single));
+    if (keys.any((key) => _userBoxKeys.contains(key))) {
+      selectedFiles['user'] = single;
+    }
+  }
+
+  if (selectedFiles.isEmpty) {
+    return (
+      message: '${context.l10n!.chooseBackupFiles} (user.hive)!',
+      success: false,
+    );
+  }
+
+  final boxNames = selectedFiles.keys.toList();
   final boxPaths = <String, String>{};
   for (final boxName in boxNames) {
     final box = Hive.isBoxOpen(boxName)
@@ -447,24 +492,29 @@ Future<Uint8List> _readPickedFile(PlatformFile file) async {
   return file.readAsBytes();
 }
 
-Future<void> validateHiveBackup(String boxName, Uint8List bytes) => Isolate.run(
-  () {
-    final reader = BinaryReaderImpl(bytes, HiveImpl());
-    final liveKeys = <dynamic>{};
-    while (reader.availableBytes > 0) {
-      final frame = reader.readFrame();
-      if (frame == null) throw FormatException('Corrupt Hive backup: $boxName');
-      if (frame.deleted) {
-        liveKeys.remove(frame.key);
-      } else {
-        liveKeys.add(frame.key);
-      }
+/// Reads the keys a Hive file holds at its end. Runs off the main isolate so a
+/// large backup cannot stall the UI.
+Future<Set<dynamic>> readHiveBackupKeys(Uint8List bytes) => Isolate.run(() {
+  final reader = BinaryReaderImpl(bytes, HiveImpl());
+  final liveKeys = <dynamic>{};
+  while (reader.availableBytes > 0) {
+    final frame = reader.readFrame();
+    if (frame == null) throw const FormatException('Corrupt Hive backup');
+    if (frame.deleted) {
+      liveKeys.remove(frame.key);
+    } else {
+      liveKeys.add(frame.key);
     }
-    if (boxName == 'user' && liveKeys.isEmpty) {
-      throw const FormatException('Empty backup: user');
-    }
-  },
-);
+  }
+  return liveKeys;
+});
+
+Future<void> validateHiveBackup(String boxName, Uint8List bytes) async {
+  final liveKeys = await readHiveBackupKeys(bytes);
+  if (boxName == 'user' && liveKeys.isEmpty) {
+    throw const FormatException('Empty backup: user');
+  }
+}
 
 Future<void> _replaceHiveFile(String targetPath, Uint8List bytes) async {
   final targetFile = File(targetPath);
