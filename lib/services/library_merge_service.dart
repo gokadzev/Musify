@@ -25,6 +25,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:musify/screens/search_page.dart';
+import 'package:musify/services/backup_library_merge.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_sync/restore_guard.dart';
@@ -53,6 +54,65 @@ class LibraryMergeService {
   }
 
   static Future<void> awaitIdle() => _locked(() async {});
+
+  /// Adds a backup library as local edits, keeping the sync baseline intact.
+  static Future<void> mergeBackup(Map<String, dynamic> backup) => _locked(
+    () async {
+      _refusePendingRestore();
+      final store = Hive.box('userNoBackup');
+      if (store.containsKey(_journalKey)) {
+        throw StateError('A previous library merge needs recovery first.');
+      }
+      final user = Hive.box('user');
+      final current = {
+        for (final key in backupLibraryKeys)
+          key: user.get(key, defaultValue: <dynamic>[]),
+      };
+      final currentSnapshot = {
+        for (final entry in current.entries)
+          entry.key: encodeSyncValue(entry.value),
+      };
+      final updates = mergeBackupLibrary(current, backup);
+      if (updates.isEmpty) return;
+      final before = {
+        for (final key in updates.keys)
+          if (user.containsKey(key)) key: encodeSyncValue(user.get(key)),
+      };
+      final after = {
+        for (final entry in updates.entries)
+          entry.key: encodeSyncValue(entry.value),
+      };
+      await store.put(_journalKey, {
+        'user': before,
+        'after': after,
+        'absent': updates.keys.where((key) => !user.containsKey(key)).toList(),
+        _documentKey: store.get(_documentKey),
+        _baselineKey: store.get(_baselineKey),
+      });
+      await store.flush();
+      try {
+        await fault?.call('backupPrepared');
+        for (final key in updates.keys) {
+          if (!sameSyncValue(
+            encodeSyncValue(user.get(key, defaultValue: <dynamic>[])),
+            currentSnapshot[key],
+          )) {
+            await store.delete(_journalKey);
+            await store.flush();
+            throw StateError('Library changed during backup merge.');
+          }
+        }
+        await user.putAll(updates);
+        await user.flush();
+        await fault?.call('backupWritten');
+        await store.delete(_journalKey);
+        await store.flush();
+      } catch (_) {
+        await recoverPendingMerge();
+        rethrow;
+      }
+    },
+  );
 
   /// After a backup restore, so the restored library is added rather than
   /// read as deletions. The restore marker is consumed only after the

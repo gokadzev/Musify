@@ -34,6 +34,7 @@ import 'package:hive_ce/src/hive_impl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
+import 'package:musify/services/library_merge_service.dart';
 import 'package:musify/services/local_sync/restore_guard.dart';
 
 // Cache durations for different types of data
@@ -293,11 +294,14 @@ const _localSyncSettings = [
 @visibleForTesting
 Future<void> Function(String stage)? restoreFault;
 
+enum BackupRestoreMode { replace, merge }
+
 Future<({String message, bool success})> restoreData(
   BuildContext context, {
+  BackupRestoreMode mode = BackupRestoreMode.replace,
   void Function(bool changed)? onStorageChanged,
 }) async {
-  final boxNames = ['user', 'settings'];
+  final boxNames = ['user', if (mode == BackupRestoreMode.replace) 'settings'];
   final result = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['hive'],
@@ -323,6 +327,18 @@ Future<({String message, bool success})> restoreData(
       );
     }
     selectedFiles[boxName] = backupFile;
+  }
+
+  if (mode == BackupRestoreMode.merge) {
+    try {
+      final bytes = await _readPickedFile(selectedFiles['user']!);
+      final backup = await _decodeHiveBackup('user', bytes);
+      await LibraryMergeService.mergeBackup(backup);
+      return (message: context.l10n!.backupMergedSuccess, success: true);
+    } catch (e, stackTrace) {
+      logger.log('Backup merge error', error: e, stackTrace: stackTrace);
+      return (message: '${context.l10n!.restoreError}: $e', success: false);
+    }
   }
 
   final boxPaths = <String, String>{};
@@ -471,24 +487,33 @@ Future<Uint8List> _readPickedFile(PlatformFile file) async {
   return file.readAsBytes();
 }
 
-Future<void> validateHiveBackup(String boxName, Uint8List bytes) => Isolate.run(
-  () {
-    final reader = BinaryReaderImpl(bytes, HiveImpl());
-    final liveKeys = <dynamic>{};
-    while (reader.availableBytes > 0) {
-      final frame = reader.readFrame();
-      if (frame == null) throw FormatException('Corrupt Hive backup: $boxName');
-      if (frame.deleted) {
-        liveKeys.remove(frame.key);
-      } else {
-        liveKeys.add(frame.key);
-      }
+Future<void> validateHiveBackup(String boxName, Uint8List bytes) async {
+  await _decodeHiveBackup(boxName, bytes);
+}
+
+Future<Map<String, dynamic>> _decodeHiveBackup(
+  String boxName,
+  Uint8List bytes,
+) => Isolate.run(() {
+  final reader = BinaryReaderImpl(bytes, HiveImpl());
+  final values = <Object, dynamic>{};
+  while (reader.availableBytes > 0) {
+    final frame = reader.readFrame();
+    if (frame == null) throw FormatException('Corrupt Hive backup: $boxName');
+    if (frame.deleted) {
+      values.remove(frame.key);
+    } else {
+      values[frame.key] = frame.value;
     }
-    if (boxName == 'user' && liveKeys.isEmpty) {
-      throw const FormatException('Empty backup: user');
-    }
-  },
-);
+  }
+  if (boxName == 'user' && values.isEmpty) {
+    throw const FormatException('Empty backup: user');
+  }
+  return {
+    for (final entry in values.entries)
+      if (entry.key is String) entry.key as String: entry.value,
+  };
+});
 
 Future<void> _replaceHiveFile(String targetPath, Uint8List bytes) async {
   final targetFile = File(targetPath);
