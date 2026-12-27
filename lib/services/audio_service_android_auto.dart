@@ -87,12 +87,40 @@ class AndroidAutoBrowser {
     );
   }
 
-  String? _songToken(Map song, String containerId) => containerId == _rootQueue
-      ? _host.ensureBrowserQueueEntryId(song)
-      : songYtid(song);
+  String? _songToken(Map song, String containerId, {int occurrence = 1}) {
+    if (containerId == _rootQueue) {
+      return _host.ensureBrowserQueueEntryId(song);
+    }
+    final ytid = songYtid(song);
+    if (ytid == null) return null;
+    return occurrence == 1 ? ytid : '$ytid~$occurrence';
+  }
 
-  int _indexOfSongToken(List<Map> songs, String containerId, String token) =>
-      songs.indexWhere((song) => _songToken(song, containerId) == token);
+  int _indexOfSongToken(List<Map> songs, String containerId, String token) {
+    final occurrences = <String, int>{};
+    for (var index = 0; index < songs.length; index++) {
+      final song = songs[index];
+      final ytid = songYtid(song);
+      final occurrence = ytid == null
+          ? 1
+          : (occurrences.update(ytid, (count) => count + 1, ifAbsent: () => 1));
+      if (_songToken(song, containerId, occurrence: occurrence) == token) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  int _songOccurrenceAt(List<Map> songs, String containerId, int targetIndex) {
+    if (containerId == _rootQueue) return 1;
+    final targetYtid = songYtid(songs[targetIndex]);
+    if (targetYtid == null) return 1;
+    var occurrence = 0;
+    for (var index = 0; index <= targetIndex; index++) {
+      if (songYtid(songs[index]) == targetYtid) occurrence++;
+    }
+    return occurrence;
+  }
 
   String _playlistSource(Map playlist) =>
       playlist['source']?.toString() ?? 'user-created';
@@ -161,8 +189,12 @@ class AndroidAutoBrowser {
     },
   );
 
-  MediaItem? _browsableSong(Map song, String containerId) {
-    final token = _songToken(song, containerId);
+  MediaItem? _browsableSong(
+    Map song,
+    String containerId, {
+    int occurrence = 1,
+  }) {
+    final token = _songToken(song, containerId, occurrence: occurrence);
     if (token == null || token.isEmpty) return null;
 
     final normalised = _host.normaliseResumableSong(song);
@@ -177,8 +209,13 @@ class AndroidAutoBrowser {
 
   List<MediaItem> _browsableSongs(Iterable songs, String containerId) {
     final items = <MediaItem>[];
+    final occurrences = <String, int>{};
     for (final song in songs.whereType<Map>()) {
-      final item = _browsableSong(song, containerId);
+      final ytid = songYtid(song);
+      final occurrence = ytid == null
+          ? 1
+          : (occurrences.update(ytid, (count) => count + 1, ifAbsent: () => 1));
+      final item = _browsableSong(song, containerId, occurrence: occurrence);
       if (item != null) items.add(item);
     }
     return items;
@@ -492,7 +529,13 @@ class AndroidAutoBrowser {
       if (parsed != null) {
         final songs = await _songsForContainer(parsed.container);
         final index = _indexOfSongToken(songs, parsed.container, parsed.token);
-        if (index >= 0) return _browsableSong(songs[index], parsed.container);
+        if (index >= 0) {
+          return _browsableSong(
+            songs[index],
+            parsed.container,
+            occurrence: _songOccurrenceAt(songs, parsed.container, index),
+          );
+        }
       }
 
       final song = _findSongByYtid(_ytidFromMediaId(mediaId));
