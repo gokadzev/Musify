@@ -3103,6 +3103,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     try {
       _sleepTimer?.cancel();
       sleepTimerExpired = false;
+      sleepTimerEndOfSong = false;
       sleepTimerNotifier.value = duration;
 
       _sleepTimer = Timer(duration, () async {

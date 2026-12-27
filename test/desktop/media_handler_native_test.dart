@@ -213,6 +213,28 @@ void main() {
         expect(handler.audioPlayer.playing, true);
       });
 
+      test('timed sleep timer replaces end-of-song mode', () async {
+        addTearDown(handler.cancelSleepTimer);
+        await handler.setSleepTimerEndOfSong();
+        await handler.setSleepTimer(const Duration(seconds: 3));
+
+        expect(handler.sleepTimerEndOfSong, false);
+        expect(sleepTimerNotifier.value, const Duration(seconds: 3));
+
+        await handler.seek(const Duration(milliseconds: 19500));
+        await handler.play();
+        await waitFor(
+          () =>
+              handler.currentQueueIndex == 1 &&
+              handler.mediaItem.valueOrNull?.title == 'second' &&
+              handler.audioPlayer.playing,
+        );
+        expect(handler.audioPlayer.playing, true);
+
+        await waitFor(() => sleepTimerNotifier.value == null);
+        expect(handler.audioPlayer.playing, false);
+      });
+
       test(
         'rate reaches native player and the published playback state',
         () async {

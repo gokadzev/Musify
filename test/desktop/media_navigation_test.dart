@@ -84,6 +84,15 @@ void main() {
     expect(handler.hasPrevious, false);
   });
 
+  test('timed sleep timer clears end-of-song mode', () async {
+    addTearDown(handler.cancelSleepTimer);
+    await handler.setSleepTimerEndOfSong();
+    await handler.setSleepTimer(const Duration(hours: 1));
+
+    expect(handler.sleepTimerEndOfSong, false);
+    expect(sleepTimerNotifier.value, const Duration(hours: 1));
+  });
+
   test(
     'disabling shuffle retains added entries and the current song',
     () async {
