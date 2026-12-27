@@ -27,6 +27,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/local_sync/restore_guard.dart';
 import 'package:musify/services/local_sync/sync_data.dart';
 import 'package:musify/services/local_sync/sync_merge.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -53,10 +54,36 @@ class LibraryMergeService {
 
   static Future<void> awaitIdle() => _locked(() async {});
 
-  /// After a backup restore, so the restored library is added rather than read as deletions.
+  /// After a backup restore, so the restored library is added rather than
+  /// read as deletions. The restore marker is consumed only after the
+  /// baseline is gone: a crash in between reconciles again at startup.
   static Future<void> forgetBaseline() => _locked(() async {
-    await Hive.box('userNoBackup').delete(_baselineKey);
+    await fault?.call('forgetBaseline');
+    final store = Hive.box('userNoBackup');
+    await store.delete(_baselineKey);
+    await store.delete(storageRestorePendingKey);
+    await store.flush();
   });
+
+  /// Reconciles a restore that was interrupted after its files were swapped
+  /// but before sync resumed. Whether the swap happened is unknowable, so
+  /// the baseline is forgotten either way: the library is added to, never
+  /// read as deletions.
+  static Future<void> recoverInterruptedRestore() async {
+    if (!storageRestorePending) return;
+    await forgetBaseline();
+  }
+
+  /// Capturing against the old baseline would turn everything the backup
+  /// did not hold into a deletion sent to every device.
+  static void _refusePendingRestore() {
+    if (storageRestorePending) {
+      throw StateError(
+        'A backup restore was interrupted; sync is stopped until it is '
+        'reconciled.',
+      );
+    }
+  }
 
   static Future<void> recoverPendingMerge() async {
     final store = Hive.box('userNoBackup');
@@ -85,7 +112,11 @@ class LibraryMergeService {
     await Hive.box('user').deleteAll(remove);
     await Hive.box('user').flush();
     for (final key in [_documentKey, _baselineKey]) {
-      if (journal[key] == null) {
+      // A baseline that is already gone was forgotten for an interrupted
+      // restore; putting the journal's back would read the restored
+      // library as deletions again.
+      if (journal[key] == null ||
+          (key == _baselineKey && store.get(_baselineKey) == null)) {
         await store.delete(key);
       } else {
         await store.put(key, journal[key]);
@@ -286,6 +317,7 @@ class LibraryMergeService {
   static Future<Map<String, dynamic>> exportLibrary({
     Set<SyncCategory>? categories,
   }) => _locked(() async {
+    _refusePendingRestore();
     _refuseMissingLibrary();
     await listeningStatsService.prepareForSync();
     final current = _snapshot();
@@ -300,6 +332,7 @@ class LibraryMergeService {
   static Future<({Set<String> changed, Map<String, dynamic> library})>
   mergeLibrary(Map<String, dynamic> remote, {Set<SyncCategory>? categories}) =>
       _locked(() async {
+        _refusePendingRestore();
         if (remote['schemaVersion'] != syncSchemaVersion ||
             remote['document'] is! Map ||
             remote['document']['version'] != syncSchemaVersion) {
