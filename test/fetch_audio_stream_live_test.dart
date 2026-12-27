@@ -40,11 +40,11 @@ void main() {
   test(
     'the stream URL is accepted with the playback headers',
     () async {
-      final stream = await fetchBestAudioStream(_songId);
+      final stream = await fetchSongStream(_songId, false);
 
       final response = await http.head(
-        stream!.url,
-        headers: streamPlaybackHeaders(_songId),
+        Uri.parse(stream!.url),
+        headers: stream.headers,
       );
 
       expect(response.statusCode, inInclusiveRange(200, 299));

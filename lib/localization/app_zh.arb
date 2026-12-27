@@ -1,7 +1,7 @@
 {
   "about": "关于",
-  "accentChangeMsg": "主题颜色更新成功",
-  "accentColor": "主题颜色",
+  "accentChangeMsg": "主题色更新成功",
+  "accentColor": "主题色",
   "add": "添加",
   "addPlaylist": "添加至播放列表",
   "addToLikedPlaylists": "添加到喜欢的播放列表",
@@ -17,19 +17,19 @@
   "alreadyDownloading": "正在下载",
   "annualRecap": "年度回顾",
   "appUpdateIsAvailable": "有更新",
-  "artist": "歌手",
-  "artistNotFound": "找不到相关歌手。查看记录或再试一次。",
-  "artists": "歌手",
+  "artist": "艺术家",
+  "artistNotFound": "找不到艺术家。检查日志或再试一次。",
+  "artists": "艺术家",
   "audioQuality": "音质",
   "audioQualityBadge": "显示音质标签",
   "audioQualityBadgeDescription": "正播放的封面图上显示比特率/音频编码小标签。",
   "audioQualityHigh": "高",
   "audioQualityLow": "低",
   "audioQualityMedium": "中",
-  "audioQualityMsg": "音质更新",
+  "audioQualityMsg": "音质已更新",
   "automaticSongPicker": "系统自动选择歌曲",
   "automaticSongPickerDescription": "当前曲目完结后自动播放随机一首歌曲。",
-  "automaticUpdateChecks": "自动查看最新更新",
+  "automaticUpdateChecks": "自动检查更新",
   "automaticUpdateChecksDescription": "应用启动时自动检查更新。",
   "back": "返回",
   "backToFavorites": "返回心仪歌单",
@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "选中的数据过大。请少选择一些类别。",
   "syncErrorUnreachable": "{device} 不可达。您的数据是安全的；请确保两个设备在同一网络上。",
   "syncErrorFailed": "与 {device} 同步失败。请重试。",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "使用代理",
   "useProxyDescription": "仅在流媒体播放失败时才使用代理，不必要的代理使用可能会导致播放中断。",
   "userPlaylists": "用户播放列表",
+  "wrappedIntro": "让我们回顾您在 Musify 上的这一年",
+  "wrappedListenedFor": "您听了",
+  "wrappedNoPlays": "您今年听过一些音乐之后，会在此展示您的年度回顾",
+  "wrappedOpen": "回顾您的 {year} 年",
+  "wrappedPlays": "{count, plural, =1{1 次播放} other{{count} 次播放}}",
+  "wrappedRepeatSong": "您的循环主打歌",
+  "wrappedRepeatSongMonths": "{count, plural, =1{您的最爱单曲拿过一次第一名} other{您的最爱单曲拿过 {count} 个月的第一名}}",
+  "wrappedRepeatSongNoMonths": "年度最爱，虽然没有拿过月度冠军。",
+  "wrappedRepeatLevelTakeover": "循环霸榜",
+  "wrappedRepeatLevelClearFavorite": "偏爱有加",
+  "wrappedRepeatLevelNeckAndNeck": "不分伯仲",
+  "wrappedRepeatLevelSoloFavorite": "一枝独秀",
+  "wrappedRepeatPlayComparison": "{top} 次播放 · 第二名 {runnerUp} 次",
+  "wrappedRepeatDataNote": "数据通过对比您的回顾中储存的单曲数据得出。",
+  "wrappedSongOfTheMonth": "月度单曲",
+  "wrappedTopArtist": "您的最爱艺术家",
+  "wrappedTopArtists": "最爱艺术家",
+  "wrappedTopMonth": "您的巅峰月：{month}",
+  "wrappedTopSongs": "您的最爱单曲",
+  "localFiles": "本地文件",
+  "addLocalFiles": "添加文件",
+  "localFilesToggle": "展示本地文件",
+  "localFilesToggleDescription": "从媒体库播放此设备上存储的音频文件，而不将其复制。这些文件不会被下载，不会添加到喜欢的歌曲中，亦不会统计到您的回顾中。",
+  "localFilesEmpty": "暂无本地文件。从此设备上添加音频文件即可在此播放。",
+  "localFileUnavailable": "本地文件不可用，可能已被移动、重命名或删除。",
+  "localFilesImportResult": "已添加 {added} 首，无法添加 {failed} 首。",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "从此列表移除",
+  "removeLocalFileQuestion": "要在应用中移除该文件吗？不会删除您设备上的原始文件。",
   "yes": "是",
   "youtubePlaylistLinkOrId": "YouTube 播放列表链接或 ID"
 }

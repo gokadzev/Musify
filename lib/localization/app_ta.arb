@@ -327,6 +327,46 @@
   "syncErrorTooLarge": "The selected data is too large. Choose fewer categories.",
   "syncErrorUnreachable": "Could not reach {device}. Your data is safe; make sure both devices are on the same network.",
   "syncErrorFailed": "Sync with {device} failed. Try again.",
+  "@wrappedOpen": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatPlayComparison": {
+    "placeholders": {
+      "top": {
+        "type": "String"
+      },
+      "runnerUp": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedPlays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "@wrappedTopMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "@wrappedRepeatSongMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "@syncAllNowDescription": {
     "placeholders": {
       "count": {
@@ -451,6 +491,44 @@
   "useProxy": "ப்ராக்ஸி பயன்படுத்த",
   "useProxyDescription": "ஸ்ட்ரீமிங் தோல்வியுற்றால் மட்டுமே ப்ராக்ஸியை பயன்படுத்தவும்",
   "userPlaylists": "பயனர் பிளேலிஸ்ட்கள்",
+  "wrappedIntro": "Let's look back at your year on Musify",
+  "wrappedListenedFor": "You listened for",
+  "wrappedNoPlays": "Your Wrapped will show up here once you have listened to some music this year",
+  "wrappedOpen": "Your {year} Wrapped",
+  "wrappedPlays": "{count, plural, =1{1 play} other{{count} plays}}",
+  "wrappedRepeatSong": "Your repeat anthem",
+  "wrappedRepeatSongMonths": "{count, plural, =1{Your top song was number one once} other{Your top song was number one in {count} months}}",
+  "wrappedRepeatSongNoMonths": "A year-long favorite, even without taking the monthly top spot.",
+  "wrappedRepeatLevelTakeover": "Repeat takeover",
+  "wrappedRepeatLevelClearFavorite": "Clear favorite",
+  "wrappedRepeatLevelNeckAndNeck": "Neck-and-neck",
+  "wrappedRepeatLevelSoloFavorite": "Solo favorite",
+  "wrappedRepeatPlayComparison": "{top} plays · #2 had {runnerUp}",
+  "wrappedRepeatDataNote": "Compared with tracks retained in your recap.",
+  "wrappedSongOfTheMonth": "Song of the month",
+  "wrappedTopArtist": "Your top artist",
+  "wrappedTopArtists": "Top artists",
+  "wrappedTopMonth": "Your biggest month: {month}",
+  "wrappedTopSongs": "Your top songs",
+  "localFiles": "Local files",
+  "addLocalFiles": "Add files",
+  "localFilesToggle": "Show local files",
+  "localFilesToggleDescription": "Play audio files stored on this device from the library without copying them. They are never downloaded, liked, synced or counted in your recap.",
+  "localFilesEmpty": "No local files yet. Add audio files from this device to play them here.",
+  "localFileUnavailable": "Local file unavailable. It may have been moved, renamed, or deleted.",
+  "localFilesImportResult": "{added} added, {failed} could not be added.",
+  "@localFilesImportResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLocalFile": "Remove from this list",
+  "removeLocalFileQuestion": "Remove this file from the app? The original file on your device is not deleted.",
   "yes": "ஆம்",
   "youtubePlaylistLinkOrId": "YouTube பிளேலிஸ்ட் இணைப்பு அல்லது ID"
 }

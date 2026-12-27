@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/utilities/flutter_toast.dart';
+import 'package:musify/utilities/platform_utils.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -36,6 +37,8 @@ Future<void> shareRecapImage(
   required GlobalKey key,
   required String fileName,
 }) async {
+  if (isDesktopPlatform) return;
+
   try {
     final boundary =
         key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
