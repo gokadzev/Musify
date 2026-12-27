@@ -19,6 +19,7 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'package:musify/constants/artist_constants.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _noiseTerms =
@@ -78,7 +79,8 @@ Map<String, dynamic> returnSongLayout(
     'ytid': song.id.toString(),
     'title': title.isEmpty ? rawTitle.trim() : title,
     'artist': artist,
-    'artistId': song.channelId.toString(),
+    if (!isPlaceholderChannelId(song.channelId.toString()))
+      'artistId': song.channelId.toString(),
     'videoAuthor': song.author,
     'image': playlistImage ?? song.thumbnails.standardResUrl,
     'lowResImage': playlistImage ?? song.thumbnails.lowResUrl,

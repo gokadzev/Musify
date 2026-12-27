@@ -4,6 +4,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:musify/services/audio_service_android_auto.dart';
+import 'package:musify/services/common_services.dart';
+import 'package:musify/services/settings_manager.dart';
 
 void main() {
   late Directory temporaryDirectory;
@@ -15,12 +17,18 @@ void main() {
       'musify_android_auto_test',
     );
     Hive.init(temporaryDirectory.path);
+    await Hive.openBox('user');
     await Hive.openBox('userNoBackup');
+    await Hive.openBox('settings');
   });
 
   setUp(() {
     host = _FakeAndroidAutoHost();
     browser = AndroidAutoBrowser(host);
+    userLikedSongsList.value = [];
+    userOfflineSongs.value = [];
+    userRecentlyPlayed.value = [];
+    offlineMode.value = false;
   });
 
   tearDownAll(() async {
@@ -62,6 +70,26 @@ void main() {
     expect(host.preparedItem?.id, 'song:current_queue:entry-1');
     expect(host.preparedItem?.title, 'Song');
   });
+
+  test(
+    'duplicate playlist songs have distinct IDs and play by occurrence',
+    () async {
+      userLikedSongsList.value = [
+        _song(),
+        {..._song(), 'title': 'Second occurrence'},
+      ];
+
+      final children = await browser.children('liked_songs');
+      expect(children, hasLength(2));
+      expect(children[0].id, isNot(children[1].id));
+
+      final resolved = await browser.mediaItemForId(children[1].id);
+      expect(resolved?.title, 'Second occurrence');
+      expect(resolved?.id, children[1].id);
+      expect(await browser.playFromMediaId(children[1].id), isTrue);
+      expect(host.playedSongIndex, 1);
+    },
+  );
 }
 
 Map<String, dynamic> _song() => {
@@ -77,6 +105,7 @@ Map<String, dynamic> _song() => {
 class _FakeAndroidAutoHost implements AndroidAutoHost {
   final List<Map> queue = [];
   MediaItem? preparedItem;
+  int? playedSongIndex;
 
   @override
   List<Map> get browserQueue => queue;
@@ -125,7 +154,9 @@ class _FakeAndroidAutoHost implements AndroidAutoHost {
   Future<void> playBrowserPlaylist(
     List<Map> songs, {
     required int songIndex,
-  }) async {}
+  }) async {
+    playedSongIndex = songIndex;
+  }
 
   @override
   void publishPreparedBrowserItem(MediaItem item) {

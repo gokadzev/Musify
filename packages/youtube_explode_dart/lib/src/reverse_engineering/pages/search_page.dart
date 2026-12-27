@@ -59,15 +59,14 @@ class _InitialData extends InitialData {
 
   _InitialData(super.root);
 
-  List<JsonMap>? getContentContext() {
+  List<dynamic>? getContentContext() {
     if (root['contents'] != null) {
       final sectionContents = root.getJson<List<dynamic>>(
         'contents/twoColumnSearchResultsRenderer/primaryContents/sectionListRenderer/contents',
       );
       final firstSection = sectionContents?.firstOrNull as JsonMap?;
       return firstSection
-          ?.getJson<List<dynamic>>('itemSectionRenderer/contents')
-          ?.cast<JsonMap>();
+          ?.getJson<List<dynamic>>('itemSectionRenderer/contents');
     }
     if (root['onResponseReceivedCommands'] != null) {
       final commands =
@@ -77,9 +76,7 @@ class _InitialData extends InitialData {
         'appendContinuationItemsAction/continuationItems',
       );
       final firstItem = continuationItems?.firstOrNull as JsonMap?;
-      return firstItem
-          ?.getJson<List<dynamic>>('itemSectionRenderer/contents')
-          ?.cast<JsonMap>();
+      return firstItem?.getJson<List<dynamic>>('itemSectionRenderer/contents');
     }
     return null;
   }
@@ -111,18 +108,31 @@ class _InitialData extends InitialData {
     return null;
   }
 
+  // One malformed item must not take the whole search down with it.
+  SearchResult? _parseContentGuarded(dynamic content) {
+    try {
+      return _parseContent(content as JsonMap?);
+    } catch (e) {
+      _logger.warning('Skipping unparsable search item: $e');
+      return null;
+    }
+  }
+
   // Contains only [SearchVideo] or [SearchPlaylist]
   late final List<SearchResult> searchContent =
-      getContentContext()?.map(_parseContent).nonNulls.toList() ?? const [];
+      getContentContext()?.map(_parseContentGuarded).nonNulls.toList() ??
+          const [];
 
   List<SearchResult> get relatedVideos {
     final context = getContentContext();
-    final shelf = context?.where((e) => e['shelfRenderer'] != null).firstOrNull;
+    final shelf = context
+        ?.whereType<JsonMap>()
+        .where((e) => e['shelfRenderer'] != null)
+        .firstOrNull;
     final items = shelf?.getJson<List<dynamic>>(
       'shelfRenderer/content/verticalListRenderer/items',
     );
-    return items?.map((e) => _parseContent(e as JsonMap?)).nonNulls.toList() ??
-        const [];
+    return items?.map(_parseContentGuarded).nonNulls.toList() ?? const [];
   }
 
   late final String? continuationToken = _getContinuationToken();
@@ -230,9 +240,7 @@ class _InitialData extends InitialData {
                     ?.stripNonDigits()
                     .nullIfWhitespace ??
                 renderer
-                    .getJson<List<dynamic>>('viewCountText/runs')
-                    ?.firstOrNull
-                    ?.getT<String>('text')
+                    .getJson<String>('viewCountText/runs/0/text')
                     ?.stripNonDigits()
                     .nullIfWhitespace ??
                 '0',
@@ -247,11 +255,7 @@ class _InitialData extends InitialData {
               )
               .toList(),
           renderer.getJson<String>('publishedTimeText/simpleText'),
-          renderer
-                  .getJson<List<dynamic>>('viewCountText/runs')
-                  ?.elementAtSafe(1)
-                  ?.getT<String>('text')
-                  ?.trim() ==
+          renderer.getJson<String>('viewCountText/runs/1/text')?.trim() ==
               'watching',
           _getChannelId(renderer));
     }
@@ -293,13 +297,7 @@ class _InitialData extends InitialData {
                 ?.cast<Map<dynamic, dynamic>>()
                 .parseRuns() ??
             '',
-        renderer
-                .getJson<List<dynamic>>('videoCountText/runs')
-                ?.cast<Map<dynamic, dynamic>>()
-                .firstOrNull
-                ?.getT<String>('text')
-                .parseInt() ??
-            -1,
+        renderer.getJson<String>('videoCountText/runs/0/text').parseInt() ?? -1,
         (renderer.getJson<List<dynamic>>('thumbnail/thumbnails') ?? const [])
             .map((e) => Thumbnail(_parseThumbnailUri((e as Map)['url']),
                 (e)['height'], (e)['width']))

@@ -136,6 +136,20 @@ class PlayerResponse {
   late final String? videoPlayabilityError =
       root.getJson<String>('playabilityStatus/reason');
 
+  /// Error text for playability errors that YouTube delivers through an
+  /// interstitial view model instead of `playabilityStatus/reason` (see
+  /// yt-dlp#17884). Only used to fill exception messages, so it doesn't
+  /// affect [videoPlayabilityError].
+  late final String? playabilityInterstitialMessage = () {
+    const base =
+        'playabilityStatus/errorScreen/playerInterstitialRenderer/content/interstitialViewModel';
+    final parts = [
+      root.getJson<String>('$base/title/content'),
+      root.getJson<String>('$base/description/content'),
+    ].whereType<String>().where((s) => s.isNotEmpty).toList();
+    return parts.isEmpty ? null : parts.join(' ');
+  }();
+
   PlayerResponse(this.root);
 
   ///
