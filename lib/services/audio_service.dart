@@ -100,6 +100,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   int _currentLoadingIndex = -1;
   int _currentLoadingTransitionId = -1;
 
+  // Queue shape at load start: cleared mid-load is not alone from the start.
+  ({int transitionId, String entryId, bool hadAnotherEntry})?
+  _loadingQueueShape;
+
   // Playback transition and state-update coordination.
   bool _isUpdatingState = false;
   bool _pendingPlaybackStateUpdate = false;
@@ -870,12 +874,30 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
     final retryIndex = failedIndex ?? _currentQueueIndex;
     if (_canRetryPlayback(retryIndex)) {
-      final previousIndex = _currentQueueIndex;
       final transition = _songTransitionCounter;
+      // The queue may be rebuilt in the delay: follow entries, not places.
+      final entry = retryIndex >= 0 && retryIndex < _queueList.length
+          ? _queueEntryIds.ensureId(_queueList[retryIndex])
+          : null;
+      final currentEntry = currentSong == null
+          ? null
+          : _queueEntryIds.ensureId(currentSong!);
+      final loadShape = _loadingQueueShape;
+      final hadAnotherEntry =
+          _queueList.length > 1 ||
+          (loadShape != null &&
+              loadShape.transitionId == _currentLoadingTransitionId &&
+              loadShape.entryId == entry &&
+              loadShape.hadAnotherEntry);
       Future.delayed(_errorRetryDelay, () {
-        if (_currentQueueIndex == previousIndex &&
-            _songTransitionCounter == transition) {
-          _skipToNextFrom(retryIndex);
+        if (_songTransitionCounter != transition) return;
+        final index = _queueIndexOfEntry(entry);
+        // Cleared to the failed song alone, repeat all would only replay it.
+        if (index != -1 &&
+            (!hadAnotherEntry || _queueList.length > 1) &&
+            _queueIndexOfEntry(currentEntry) == _currentQueueIndex &&
+            _canRetryPlayback(index)) {
+          _skipToNextFrom(index);
         }
       });
     } else {
@@ -1225,6 +1247,34 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
+  int _queueIndexOfEntry(String? entryId) => entryId == null
+      ? -1
+      : _queueList.indexWhere(
+          (song) => _queueEntryIds.ensureId(song) == entryId,
+        );
+
+  String? get _loadingEntryId =>
+      _currentLoadingIndex >= 0 && _currentLoadingIndex < _queueList.length
+      ? _queueEntryIds.ensureId(_queueList[_currentLoadingIndex])
+      : null;
+
+  // After a rebuild, the loading index follows its entry or leaves with it.
+  void _followLoadingEntry(String? entryId) {
+    if (entryId == null) return;
+    final index = _queueIndexOfEntry(entryId);
+    if (index == -1) {
+      _currentLoadingIndex = -1;
+      _currentLoadingTransitionId = -1;
+    } else {
+      _currentLoadingIndex = index;
+    }
+  }
+
+  int _failedIndexOf(String entryId) {
+    final index = _queueIndexOfEntry(entryId);
+    return index == -1 ? _currentQueueIndex : index;
+  }
+
   void _moveQueueEntry(int oldIndex, int newIndex) {
     final song = _queueList.removeAt(oldIndex);
     _queueList.insert(newIndex, song);
@@ -1283,6 +1333,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final currentSong = _hasCurrentQueueIndex
           ? cloneMap(_queueList[_currentQueueIndex])
           : null;
+      final loadingEntryId = _loadingEntryId;
 
       _queueList.clear();
       _originalQueueList.clear();
@@ -1295,8 +1346,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       }
 
       _currentQueueIndex = currentSong != null ? 0 : -1;
-      _currentLoadingIndex = -1;
-      _currentLoadingTransitionId = -1;
+      // The kept song keeps its load; any other load left with its song.
+      if (loadingEntryId != null) {
+        _followLoadingEntry(loadingEntryId);
+      } else {
+        _currentLoadingIndex = -1;
+        _currentLoadingTransitionId = -1;
+      }
       _resetPreloadingState();
       _hydrateQueueEntryIds();
       _updateQueueMediaItems();
@@ -1403,9 +1459,20 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     _currentLoadingIndex = index;
     _currentLoadingTransitionId = currentTransitionId;
     _queuePlayWhenReady = playWhenReady;
+    // The queue may be rebuilt while this loads: read places back by entry.
+    final entryId = _queueEntryIds.ensureId(_queueList[index]);
+    _loadingQueueShape = (
+      transitionId: currentTransitionId,
+      entryId: entryId,
+      hadAnotherEntry: _queueList.length > 1,
+    );
 
     try {
       final previousQueueIndex = _currentQueueIndex;
+      final previousEntryId =
+          previousQueueIndex >= 0 && previousQueueIndex < _queueList.length
+          ? _queueEntryIds.ensureId(_queueList[previousQueueIndex])
+          : null;
       final previousMediaItem = mediaItem.valueOrNull;
       _currentQueueIndex = index;
 
@@ -1414,8 +1481,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final uniqueId = currentMediaItem.id;
 
       await Future.microtask(() {
-        mediaItem.add(currentMediaItem);
+        if (!_isStaleTransition(currentTransitionId)) {
+          mediaItem.add(currentMediaItem);
+        }
       });
+      if (_isStaleTransition(currentTransitionId)) return;
+
+      // The queue may have been cleared or shuffled in that window:
+      // the song captured above is the one loading, wherever it sits
+      // now, not whatever the old index points at.
+      final queueIndex = _queueIndexOfEntry(entryId);
+      if (queueIndex != -1) _currentQueueIndex = queueIndex;
 
       _emitOptimisticLoadingState(
         queueIndex: _currentQueueIndex,
@@ -1423,7 +1499,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       );
 
       final success = await playSong(
-        _queueList[index],
+        currentSong,
         mediaId: uniqueId,
         transitionId: currentTransitionId,
         playWhenReady: playWhenReady,
@@ -1439,22 +1515,29 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             unawaited(_backgroundAddSongsToQueue());
           }
         } else {
-          _currentQueueIndex = previousQueueIndex;
-          mediaItem.add(previousMediaItem);
+          // Back to the song that was playing, wherever it is by now.
+          final restoredIndex = _queueIndexOfEntry(previousEntryId);
+          if (restoredIndex != -1) {
+            _currentQueueIndex = restoredIndex;
+            mediaItem.add(previousMediaItem);
+          } else {
+            _currentQueueIndex = _failedIndexOf(entryId);
+          }
           _updatePlaybackState();
-          _handlePlaybackError(failedIndex: index);
+          _handlePlaybackError(failedIndex: _failedIndexOf(entryId));
         }
       }
     } catch (e, stackTrace) {
       logger.log('Error playing from queue', error: e, stackTrace: stackTrace);
       if (!_isStaleTransition(currentTransitionId)) {
-        _handlePlaybackError(failedIndex: index);
+        _handlePlaybackError(failedIndex: _failedIndexOf(entryId));
       }
     } finally {
       // Only reset if this is still the transition that started it
       if (currentTransitionId == _currentLoadingTransitionId) {
         _currentLoadingIndex = -1;
         _currentLoadingTransitionId = -1;
+        _loadingQueueShape = null;
       }
     }
   }
@@ -2117,13 +2200,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           .setAudioSource(audioSource)
           .timeout(_songTransitionTimeout);
 
-      // Check once more after the async setAudioSource: a fast offline song
-      // could have loaded and started playing while we were buffering/setting up.
-      // If so, stop the source we just loaded and yield to the newer song.
-      if (_isStaleTransition(transitionId)) {
-        unawaited(audioPlayer.stop());
-        return false;
-      }
+      // A newer load owns the shared player. Let it continue when this
+      // older load finishes: stopping here would stop the newer song.
+      if (_isStaleTransition(transitionId)) return false;
 
       final resolvedDuration = loadedDuration ?? audioPlayer.duration;
       if (resolvedDuration != null && _playerSourceMatchesCurrentSong()) {
@@ -2683,6 +2762,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     Set<String> manualSongIds,
   ) {
     final currentSong = _queueList[_currentQueueIndex];
+    final loadingEntryId = _loadingEntryId;
     final shuffledQueue = shuffleQueueOrder(
       songs: _queueList,
       currentSong: currentSong,
@@ -2694,6 +2774,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       ..clear()
       ..addAll(shuffledQueue.songs);
     _currentQueueIndex = shuffledQueue.currentIndex;
+    _followLoadingEntry(loadingEntryId);
     _updateQueueMediaItems();
   }
 
@@ -2707,6 +2788,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       return;
 
     final currentSong = _queueList[_currentQueueIndex];
+    final loadingEntryId = _loadingEntryId;
     final restoredQueue = restoreQueueOrder(
       originalSongs: _originalQueueList,
       currentSong: currentSong,
@@ -2718,6 +2800,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       ..clear()
       ..addAll(restoredQueue.songs);
     _currentQueueIndex = restoredQueue.currentIndex;
+    _followLoadingEntry(loadingEntryId);
 
     _originalQueueList.clear();
     _originalQueueEntriesById.clear();
