@@ -40,7 +40,11 @@ class PlaylistClient {
   /// complete; only a recognized container holding zero items does.
   Stream<Video> getVideos(dynamic id) async* {
     id = PlaylistId.fromString(id);
+    // Observed ids drive pagination progress; emitted ids dedupe the
+    // stream. An unreadable row is observed but not emitted, so a
+    // later readable row with the same id still comes through.
     final encounteredVideoIds = <String>{};
+    final emittedVideoIds = <String>{};
     PlaylistPage? page;
     try {
       page = await PlaylistPage.getViaMusicClient(_httpClient, id.value);
@@ -73,13 +77,15 @@ class PlaylistClient {
     var pagesWithoutNewVideos = 0;
     while (page != null) {
       final before = encounteredVideoIds.length;
+      var emitted = 0;
       for (final video in page.videos) {
         // One row with an unusable id or channel is skipped, not fatal.
         Video? readable;
         try {
-          if (video.id.isEmpty || !encounteredVideoIds.add(video.id)) {
+          if (video.id.isEmpty || emittedVideoIds.contains(video.id)) {
             continue;
           }
+          encounteredVideoIds.add(video.id);
           if (video.channelId.isEmpty) continue;
           readable = Video(
             VideoId(video.id),
@@ -99,12 +105,16 @@ class PlaylistClient {
         } catch (_) {
           readable = null;
         }
-        if (readable != null) yield readable;
+        if (readable != null) {
+          emittedVideoIds.add(video.id);
+          emitted++;
+          yield readable;
+        }
       }
 
       if (!page.hasContinuation) break;
       // Pages that keep adding nothing must not paginate forever.
-      if (encounteredVideoIds.length == before) {
+      if (encounteredVideoIds.length == before && emitted == 0) {
         pagesWithoutNewVideos++;
         if (pagesWithoutNewVideos > 3) {
           throw TransientFailureException(
