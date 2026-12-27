@@ -7,6 +7,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/playlist_song_load.dart';
 import 'package:musify/services/playlists_manager.dart';
 
 class _UnmountedContext extends Fake implements BuildContext {
@@ -15,6 +16,42 @@ class _UnmountedContext extends Fake implements BuildContext {
 }
 
 void main() {
+  test('failed retries keep the longest partial list until a complete load', () {
+    final playlist = <String, dynamic>{'list': <String>[]};
+
+    applyPlaylistSongLoad(
+      playlist,
+      songs: ['one', 'two', 'three'],
+      isPartial: true,
+    );
+    expect(playlist['playlistSongsIncomplete'], isTrue);
+
+    applyPlaylistSongLoad(playlist, songs: ['one'], isPartial: true);
+    expect(playlist['list'], ['one', 'two', 'three']);
+    expect(playlist['playlistSongsIncomplete'], isTrue);
+
+    applyPlaylistSongLoad(
+      playlist,
+      songs: ['one', 'two', 'three', 'four'],
+      isPartial: true,
+    );
+    expect(playlist['list'], ['one', 'two', 'three', 'four']);
+
+    applyPlaylistSongLoad(playlist, songs: ['one'], isPartial: false);
+    expect(playlist['list'], ['one']);
+    expect(playlist.containsKey('playlistSongsIncomplete'), isFalse);
+  });
+
+  test('an empty failed retry does not erase the previous partial list', () {
+    final playlist = <String, dynamic>{
+      'list': ['one'],
+      'playlistSongsIncomplete': true,
+    };
+    applyPlaylistSongLoad(playlist, songs: [], isPartial: true);
+    expect(playlist['list'], ['one']);
+    expect(playlist['playlistSongsIncomplete'], isTrue);
+  });
+
   test('empty playlist results are retried while non-empty results stay cached',
       () async {
     final directory = await Directory.systemTemp.createTemp('playlist_cache');
