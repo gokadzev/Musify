@@ -373,13 +373,14 @@ class LibraryMergeService {
           try {
             await fault?.call('prepared');
             final updatesRecap = updates.containsKey('wrappedListeningStats');
-            if (updatesRecap) {
-              await listeningStatsService.prepareForSync();
-              await fault?.call('recapFlushed');
-            }
             if ((updatesRecap && listeningStatsService.hasPendingChanges) ||
                 canonicalSync(current) != canonicalSync(_snapshot())) {
               await store.delete(_journalKey);
+              if (attempt < 3) {
+                // Between attempts: flushing inside one invalidates it.
+                await listeningStatsService.prepareForSync();
+                await fault?.call('recapFlushed');
+              }
               continue;
             }
             for (final e in updates.entries) {
