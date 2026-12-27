@@ -260,9 +260,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     ];
   }
 
-  /// Like, shuffle and repeat, for controllers that only offer the session's
-  /// custom actions: Android Auto, and the free slots of the media
-  /// notification. Each icon shows the current state.
+  /// Like, shuffle and repeat as media-session custom actions. Android Auto
+  /// can surface them directly; notification UI may show only a subset.
   List<MediaControl> _customControls() {
     final l10n = _l10n;
     final ytid = _likeableYtid;
