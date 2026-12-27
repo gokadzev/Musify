@@ -1476,8 +1476,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final uniqueId = currentMediaItem.id;
 
       await Future.microtask(() {
-        mediaItem.add(currentMediaItem);
+        if (!_isStaleTransition(currentTransitionId)) {
+          mediaItem.add(currentMediaItem);
+        }
       });
+      if (_isStaleTransition(currentTransitionId)) return;
+
+      // The queue may have been cleared or shuffled in that window:
+      // the song captured above is the one loading, wherever it sits
+      // now, not whatever the old index points at.
+      final queueIndex = _queueIndexOfEntry(entryId);
+      if (queueIndex != -1) _currentQueueIndex = queueIndex;
 
       _emitOptimisticLoadingState(
         queueIndex: _currentQueueIndex,
@@ -1485,7 +1494,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       );
 
       final success = await playSong(
-        _queueList[index],
+        currentSong,
         mediaId: uniqueId,
         transitionId: currentTransitionId,
         playWhenReady: playWhenReady,
@@ -2194,13 +2203,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           .setAudioSource(audioSource)
           .timeout(_songTransitionTimeout);
 
-      // Check once more after the async setAudioSource: a fast offline song
-      // could have loaded and started playing while we were buffering/setting up.
-      // If so, stop the source we just loaded and yield to the newer song.
-      if (_isStaleTransition(transitionId)) {
-        unawaited(audioPlayer.stop());
-        return false;
-      }
+      // A newer load owns the shared player. Let it continue when this
+      // older load finishes: stopping here would stop the newer song.
+      if (_isStaleTransition(transitionId)) return false;
 
       final resolvedDuration = loadedDuration ?? audioPlayer.duration;
       if (resolvedDuration != null && _playerSourceMatchesCurrentSong()) {
