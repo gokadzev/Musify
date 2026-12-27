@@ -237,6 +237,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ),
                   ] else if (_isArtistCatalogFailed)
                     EmptyPlaylistState(message: context.l10n!.error)
+                  else if (_playlist['playlistSongsIncomplete'] == true)
+                    EmptyPlaylistState(
+                      message: context.l10n!.failedToLoadPlaylist,
+                    )
                   else
                     EmptyPlaylistState(
                       message: context.l10n!.noSongsInPlaylist,

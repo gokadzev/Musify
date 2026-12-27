@@ -477,6 +477,9 @@ Future<Map<String, dynamic>?> _getArtistCatalogFromProfile(
     }
 
     final artistPlaylist = artistPlaylistData(artist, songs: catalog.songs);
+    if (!catalog.isComplete) {
+      artistPlaylist['playlistSongsIncomplete'] = true;
+    }
     // Don't cache a partial catalog; it would stand in for the whole one.
     if (catalog.isComplete) {
       // A refresh may immediately read this key to update another view. Finish

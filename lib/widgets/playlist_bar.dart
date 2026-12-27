@@ -33,6 +33,7 @@ import 'package:musify/services/router_service.dart';
 import 'package:musify/utilities/artwork_provider.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/offline_playlist_dialogs.dart';
+import 'package:musify/utilities/partial_playlist_dialog.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/widgets/dialog_item.dart';
@@ -573,8 +574,9 @@ class PlaylistBar extends StatelessWidget {
       ),
     );
 
+    Map? fullPlaylist;
     try {
-      final fullPlaylist = await getPlaylistInfoForWidget(
+      fullPlaylist = await getPlaylistInfoForWidget(
         _resolvedPlaylistId,
         isArtist: isArtist,
         artistName: isArtist ? playlistTitle : null,
@@ -582,27 +584,37 @@ class PlaylistBar extends StatelessWidget {
         preferredVerified:
             isArtist && playlistData?['isVerifiedArtist'] == true,
       );
-      if (!navContext.mounted) return;
-      Navigator.pop(navContext);
-
-      if (fullPlaylist == null || fullPlaylist['list'] == null) {
-        showToast(navContext, navContext.l10n!.error);
-        return;
-      }
-
-      final tracks = fullPlaylist['list'] as List<dynamic>;
-      if (tracks.isEmpty) {
-        showToast(navContext, navContext.l10n!.noSongsInPlaylist);
-        return;
-      }
-
-      showAddToPlaylistDialog(navContext, songs: tracks);
     } catch (e) {
       if (navContext.mounted) {
         Navigator.pop(navContext);
         showToast(navContext, navContext.l10n!.error);
       }
+      return;
     }
+    if (!navContext.mounted) return;
+    Navigator.pop(navContext);
+
+    if (fullPlaylist == null || fullPlaylist['list'] is! List) {
+      showToast(navContext, navContext.l10n!.error);
+      return;
+    }
+
+    final tracks = fullPlaylist['list'] as List<dynamic>;
+    if (tracks.isEmpty) {
+      showToast(
+        navContext,
+        fullPlaylist['playlistSongsIncomplete'] == true
+            ? navContext.l10n!.failedToLoadPlaylist
+            : navContext.l10n!.noSongsInPlaylist,
+      );
+      return;
+    }
+
+    if (!await confirmPartialPlaylist(navContext, fullPlaylist) ||
+        !navContext.mounted) {
+      return;
+    }
+    showAddToPlaylistDialog(navContext, songs: tracks);
   }
 
   Future<void> _handleEdit(BuildContext context) async {

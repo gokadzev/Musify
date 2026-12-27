@@ -23,6 +23,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/utilities/flutter_toast.dart';
+import 'package:musify/utilities/partial_playlist_dialog.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
 
 /// Adds every song of a resolved playlist to one of the user's playlists.
@@ -89,10 +90,16 @@ class _PlaylistAddToPlaylistButtonState
 
     final songs = playlist['list'] as List;
     if (songs.isEmpty) {
-      showToast(context, context.l10n!.noSongsInPlaylist);
+      showToast(
+        context,
+        playlist['playlistSongsIncomplete'] == true
+            ? context.l10n!.failedToLoadPlaylist
+            : context.l10n!.noSongsInPlaylist,
+      );
       return;
     }
 
+    if (!await confirmPartialPlaylist(context, playlist) || !mounted) return;
     showAddToPlaylistDialog(context, songs: songs);
   }
 }

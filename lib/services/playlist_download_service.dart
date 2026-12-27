@@ -81,6 +81,7 @@ class OfflinePlaylistService {
 
   /// Marks [playlist] offline when all of its songs are available locally.
   void checkAndAutoMarkOffline(Map playlist) {
+    if (playlist['playlistSongsIncomplete'] == true) return;
     final id = playlist['ytid']?.toString();
     final pList = playlist['list'] as List?;
     if (id == null || pList == null || pList.isEmpty) return;
@@ -239,6 +240,7 @@ class OfflinePlaylistService {
           final pList = p['list'] as List?;
           if (pList == null ||
               pList.isEmpty ||
+              p['playlistSongsIncomplete'] == true ||
               p['ytid'] == playlistId ||
               isPlaylistDownloaded(p['ytid']?.toString() ?? '')) {
             continue;
