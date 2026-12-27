@@ -6,11 +6,12 @@ const fallbackClients = [
   YoutubeApiClient.iosProducer,
 ];
 
-// Client that produced the stream URL of each song, so playback can send
-// the matching headers.
-final Map<String, YoutubeApiClient> _songClients = {};
+typedef StreamManifestWithHeaders = ({
+  StreamManifest manifest,
+  Map<String, String> headers,
+});
 
-Future<StreamManifest> getManifestWithFallback(
+Future<StreamManifestWithHeaders> getManifestWithFallback(
   YoutubeExplode yt,
   String songId, {
   required Duration timeout,
@@ -26,8 +27,15 @@ Future<StreamManifest> getManifestWithFallback(
       if (manifest.audioOnly.isEmpty) {
         throw VideoUnavailableException('No audio streams for "$songId"');
       }
-      _songClients[songId] = client;
-      return manifest;
+      final userAgent = client.payload['context']?['client']?['userAgent'];
+      return (
+        manifest: manifest,
+        headers: {
+          if (userAgent is String) 'user-agent': userAgent,
+          for (final entry in client.headers.entries)
+            entry.key: '${entry.value}',
+        },
+      );
     } catch (e, s) {
       lastError = e;
       lastStack = s;
@@ -35,13 +43,4 @@ Future<StreamManifest> getManifestWithFallback(
   }
 
   Error.throwWithStackTrace(lastError!, lastStack!);
-}
-
-Map<String, String> streamPlaybackHeaders(String? songId) {
-  final client = _songClients[songId] ?? fallbackClients.first;
-  final userAgent = client.payload['context']?['client']?['userAgent'];
-  return {
-    if (userAgent is String) 'user-agent': userAgent,
-    for (final entry in client.headers.entries) entry.key: '${entry.value}',
-  };
 }
