@@ -12,17 +12,22 @@ class RelatedVideosClient {
   Iterable<Video> relatedVideos() sync* {
     for (final video in contents) {
       Video? result;
-      if (video['compactVideoRenderer'] != null) {
-        result = _parseCompactVideo(video['compactVideoRenderer']);
-      } else if (video['lockupViewModel'] != null) {
-        result = _parseLockupView(video['lockupViewModel']);
+      // One malformed entry must not take the whole list down with it.
+      try {
+        if (video['compactVideoRenderer'] case final JsonMap renderer) {
+          result = _parseCompactVideo(renderer);
+        } else if (video['lockupViewModel'] case final JsonMap viewModel) {
+          result = _parseLockupView(viewModel);
+        }
+      } catch (_) {
+        result = null;
       }
       if (result != null) yield result;
     }
   }
 
   Video? _parseLockupView(Map<String, dynamic> data) {
-    final videoId = data.getJson(
+    final videoId = data.getJson<String>(
         'rendererContext/commandContext/onTap/innertubeCommand/watchEndpoint/videoId');
     final title =
         data.getJson<String>('metadata/lockupMetadataViewModel/title/content');
@@ -143,7 +148,8 @@ class RelatedVideosClient {
             }
           ]
         }) {
-      return RelatedVideosClient(contents.cast<Map<String, dynamic>>());
+      return RelatedVideosClient(
+          contents.whereType<Map<String, dynamic>>().toList());
     }
     return null;
   }
@@ -197,7 +203,7 @@ extension _RelatedVideosExtInitialData on WatchPageInitialData {
           },
         }
       } =>
-        results.cast<Map<String, dynamic>>(),
+        results.whereType<Map<String, dynamic>>().toList(),
       _ => null,
     };
   }

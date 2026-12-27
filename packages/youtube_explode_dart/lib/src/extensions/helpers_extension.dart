@@ -4,6 +4,9 @@ import 'package:collection/collection.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
+/// A value read as a JSON object, or null when it is of another shape.
+JsonMap? jsonMapOrNull(Object? value) => value is JsonMap ? value : null;
+
 /// Utility for Strings.
 extension StringUtility on String {
   /// Returns null if this string is whitespace.
@@ -243,62 +246,43 @@ extension UriUtility on Uri {
 }
 
 ///
+/// A value of an unexpected type reads as null, the same as a missing one.
 extension GetOrNullMap on Map {
   /// Get a map inside a map
   Map<String, dynamic>? get(String key, [String? orKey]) {
     final v = this[key] ?? (orKey == null ? null : this[orKey]);
-    if (v == null) {
-      return null;
-    }
-    return v;
+    return v is Map<String, dynamic> ? v : null;
   }
 
-  /// Get a value inside a map.
-  /// If it is null this returns null, or another type this throws.
+  /// Get a value inside a map, or null when missing or of another type.
   T? getT<T extends Object>(String key) {
     final v = this[key];
-    if (v == null) {
-      return null;
-    }
-    if (v is! T) {
-      throw Exception('Invalid type: ${v.runtimeType} should be $T');
-    }
-    return v;
+    return v is T ? v : null;
   }
 
-  /// Get a [List<Map<String, dynamic>>>] from a map.
+  /// Get a [List<Map<String, dynamic>>>], dropping entries that are not maps.
   List<Map<String, dynamic>>? getList(String key, [String? orKey]) {
     var v = this[key];
-    if (v == null) {
-      if (orKey != null) {
-        v = this[orKey];
-        if (v == null) {
-          return null;
-        }
-      } else {
-        return null;
-      }
+    if (v == null && orKey != null) {
+      v = this[orKey];
     }
     if (v is! List<dynamic>) {
-      throw Exception('Invalid type: ${v.runtimeType} should be of type List');
+      return null;
     }
 
-    return v.toList().cast<Map<String, dynamic>>();
+    return v.whereType<Map<String, dynamic>>().toList();
   }
 
-  /// Access a value by using the json selection, for example contents/column/1/id
+  /// Access a value by json path (contents/column/1/id); a mismatch reads as null.
   T? getJson<T>(String jsonPath) {
     final parts = jsonPath.split('/');
     dynamic value = this;
     for (final part in parts) {
-      if (value is Map<String, dynamic>) {
+      if (value is Map) {
         value = value[part];
       } else if (value is List<dynamic>) {
         final index = int.tryParse(part);
-        if (index == null) {
-          return null;
-        }
-        if (index >= value.length) {
+        if (index == null || index < 0 || index >= value.length) {
           return null;
         }
         value = value[index];
@@ -306,7 +290,7 @@ extension GetOrNullMap on Map {
         return null;
       }
     }
-    return value as T?;
+    return value is T ? value : null;
   }
 }
 

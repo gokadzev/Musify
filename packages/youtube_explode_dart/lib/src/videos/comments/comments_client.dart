@@ -26,24 +26,33 @@ class CommentsClient {
     }
 
     return CommentsList(
-      page.comments!
-          .map(
-            (e) => Comment(
-              e.author,
-              ChannelId(e.channelId),
-              e.text,
-              e.likeCount ?? 0,
-              e.publishTime,
-              e.repliesCount ?? 0,
-              e.isHearted,
-              e.continuation,
-            ),
-          )
-          .toList(growable: false),
+      _commentsOf(page),
       page.getCommentsCount(),
       page,
       _httpClient,
     );
+  }
+
+  /// The readable comments of a page; unusable ones are skipped.
+  List<Comment> _commentsOf(re.CommentsClient page) {
+    final comments = <Comment>[];
+    for (final e in page.comments ?? const []) {
+      try {
+        comments.add(Comment(
+          e.author,
+          ChannelId(e.channelId),
+          e.text,
+          e.likeCount ?? 0,
+          e.publishTime,
+          e.repliesCount ?? 0,
+          e.isHearted,
+          e.continuation,
+        ));
+      } catch (_) {
+        continue;
+      }
+    }
+    return comments;
   }
 
   Future<CommentsList?> getReplies(Comment comment) async {
@@ -59,20 +68,7 @@ class CommentsClient {
     }
 
     return CommentsList(
-      page.comments!
-          .map(
-            (e) => Comment(
-              e.author,
-              ChannelId(e.channelId),
-              e.text,
-              e.likeCount ?? 0,
-              e.publishTime,
-              e.repliesCount ?? 0,
-              e.isHearted,
-              e.continuation,
-            ),
-          )
-          .toList(growable: false),
+      _commentsOf(page),
       0,
       page,
       _httpClient,
