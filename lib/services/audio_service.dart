@@ -120,11 +120,15 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   bool _queuePlayWhenReady = true;
   // A failed song's advance is in its delay: play/pause still decide it.
   bool _errorAdvancePending = false;
+  // The current song failed: it waits paused, and Play loads it again.
+  bool _failedSongWaitingForPlay = false;
   bool _completionEventPending = false;
   bool _completionHandlerLoadStarted = false;
   String? _lastError;
   void Function()? onLocalFileUnavailable;
   int _consecutiveErrors = 0;
+
+  bool get _waitingForPlayAfterFailure => _failedSongWaitingForPlay;
 
   // Timers and sleep-timer state.
   Timer? _sleepTimer;
@@ -155,8 +159,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         audioPlayer.positionStream,
         audioPlayer.bufferedPositionStream,
         audioPlayer.durationStream,
-        (position, bufferedPosition, duration) =>
-            PositionData(position, bufferedPosition, duration ?? Duration.zero),
+        (position, bufferedPosition, duration) => _waitingForPlayAfterFailure
+            ? PositionData(
+                Duration.zero,
+                Duration.zero,
+                mediaItem.valueOrNull?.duration ?? Duration.zero,
+              )
+            : PositionData(
+                position,
+                bufferedPosition,
+                duration ?? Duration.zero,
+              ),
       ).distinct((prev, curr) {
         return (prev.position - curr.position).abs() < _positionDataThreshold &&
             prev.duration == curr.duration &&
@@ -171,11 +184,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   /// Current snapshot, for listeners that subscribe while paused and would
   /// otherwise see nothing until the next position event.
-  PositionData get currentPositionData => PositionData(
-    audioPlayer.position,
-    audioPlayer.bufferedPosition,
-    audioPlayer.duration ?? Duration.zero,
-  );
+  PositionData get currentPositionData => _waitingForPlayAfterFailure
+      ? PositionData(
+          Duration.zero,
+          Duration.zero,
+          mediaItem.valueOrNull?.duration ?? Duration.zero,
+        )
+      : PositionData(
+          audioPlayer.position,
+          audioPlayer.bufferedPosition,
+          audioPlayer.duration ?? Duration.zero,
+        );
 
   late final Stream<PlaybackState> _playbackStateStream = playbackState
       .distinct((prev, curr) {
@@ -628,8 +647,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       // This ensures ProcessingState.completed is always fired for song transitions
       await audioPlayer.setLoopMode(LoopMode.off);
 
-      // Apply stored shuffle mode to audio player
-      await audioPlayer.setShuffleModeEnabled(shuffleNotifier.value);
+      // Never the player's shuffle: it would shuffle one song's clips.
+      await audioPlayer.setShuffleModeEnabled(false);
 
       // Initialize equalizer once at startup
       unawaited(_ensureEqualizerConfigured());
@@ -822,16 +841,31 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
     try {
       final now = DateTime.now();
-      final currentPosition = audioPlayer.position;
       final playerProcessingState = audioPlayer.processingState;
-      final isPlaying =
-          audioPlayer.playing &&
-          playerProcessingState != ProcessingState.completed;
+      // While loading, publish the load's intention, not the old song.
+      final loadingQueueSong = _currentLoadingIndex >= 0;
+      // A failed song publishes paused and ready, never idle.
+      final waitingForPlay = !loadingQueueSong && _waitingForPlayAfterFailure;
+      final currentPosition = loadingQueueSong || waitingForPlay
+          ? Duration.zero
+          : audioPlayer.position;
+      final isPlaying = loadingQueueSong
+          ? _queuePlayWhenReady
+          : !waitingForPlay &&
+                audioPlayer.playing &&
+                playerProcessingState != ProcessingState.completed;
       final currentState = playbackState.valueOrNull;
-      final newProcessingState =
-          _processingStateMap[playerProcessingState] ??
-          AudioProcessingState.idle;
-      final bufferedPosition = audioPlayer.bufferedPosition;
+      final newProcessingState = loadingQueueSong
+          ? AudioProcessingState.loading
+          : waitingForPlay
+          ? AudioProcessingState.ready
+          : _processingStateMap[playerProcessingState] ??
+                AudioProcessingState.idle;
+      final bufferedPosition = loadingQueueSong
+          ? Duration.zero
+          : waitingForPlay
+          ? currentPosition
+          : audioPlayer.bufferedPosition;
 
       final shouldEmitProgressTick =
           currentState != null &&
@@ -1235,7 +1269,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           unawaited(
             Hive.box('settings').put('shuffleEnabled', shuffleAfterReplace),
           );
-          await audioPlayer.setShuffleModeEnabled(shuffleAfterReplace);
+          // Never the player's shuffle: it would shuffle one song's clips.
+          await audioPlayer.setShuffleModeEnabled(false);
         }
       }
 
@@ -1506,15 +1541,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         });
       }
 
+      // The controls are the load's own intention, kept by play()/pause().
       playbackState.add(
         PlaybackState(
-          controls: [
-            MediaControl.skipToPrevious,
-            MediaControl.pause,
-            MediaControl.skipToNext,
-            ..._customControls(),
-            MediaControl.stop,
-          ],
+          controls: _controls(_queuePlayWhenReady),
           systemActions: const {
             MediaAction.seek,
             MediaAction.seekForward,
@@ -1524,6 +1554,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           repeatMode: repeatNotifier.value,
           shuffleMode: _shuffleMode,
           processingState: AudioProcessingState.loading,
+          playing: _queuePlayWhenReady,
           speed: audioPlayer.speed,
           queueIndex:
               queueIndex ?? (_hasCurrentQueueIndex ? _currentQueueIndex : null),
@@ -1575,14 +1606,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       entryId: entryId,
       hadAnotherEntry: _queueList.length > 1,
     );
+    _failedSongWaitingForPlay = false;
 
     try {
-      final previousQueueIndex = _currentQueueIndex;
-      final previousEntryId =
-          previousQueueIndex >= 0 && previousQueueIndex < _queueList.length
-          ? _queueEntryIds.ensureId(_queueList[previousQueueIndex])
-          : null;
-      final previousMediaItem = mediaItem.valueOrNull;
       _currentQueueIndex = index;
 
       final currentSong = _queueList[_currentQueueIndex];
@@ -1623,22 +1649,18 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             unawaited(_backgroundAddSongsToQueue());
           }
         } else {
-          // Back to the song that was playing, wherever it is by now.
-          final restoredIndex = _queueIndexOfEntry(previousEntryId);
-          if (restoredIndex != -1) {
-            _currentQueueIndex = restoredIndex;
-            mediaItem.add(previousMediaItem);
-          } else {
-            _currentQueueIndex = _failedIndexOf(entryId);
-          }
-          _updatePlaybackState();
-          _handlePlaybackError(failedIndex: _failedIndexOf(entryId));
+          // The failed song stays current, wherever a rebuild put it.
+          _currentQueueIndex = _failedIndexOf(entryId);
+          _handlePlaybackError(failedIndex: _currentQueueIndex);
+          _abandonFailedLoad();
         }
       }
     } catch (e, stackTrace) {
       logger.log('Error playing from queue', error: e, stackTrace: stackTrace);
       if (!_isStaleTransition(currentTransitionId)) {
-        _handlePlaybackError(failedIndex: _failedIndexOf(entryId));
+        _currentQueueIndex = _failedIndexOf(entryId);
+        _handlePlaybackError(failedIndex: _currentQueueIndex);
+        _abandonFailedLoad();
       }
     } finally {
       // Only reset if this is still the transition that started it
@@ -1646,8 +1668,28 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         _currentLoadingIndex = -1;
         _currentLoadingTransitionId = -1;
         _loadingQueueShape = null;
+        // Publish where the load landed now that it clears.
+        _updatePlaybackState();
       }
     }
+  }
+
+  /// Stop the previous song so Play retries the failed current one.
+  void _abandonFailedLoad() {
+    // At the error cap the handler above stopped the session instead.
+    _failedSongWaitingForPlay = _consecutiveErrors < _maxConsecutiveErrors;
+    // Left set, the stop below would report the same failure again.
+    _lastError = null;
+    unawaited(
+      audioPlayer.stop().catchError((Object error, StackTrace stackTrace) {
+        logger.log(
+          'Error stopping after a failed load',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }),
+    );
+    _updatePlaybackState(force: true);
   }
 
   void _preloadUpcomingSongs() {
@@ -1939,12 +1981,25 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   Future<void> play() async {
     _queuePlayWhenReady = true;
     try {
+      if (_waitingForPlayAfterFailure && _hasCurrentQueueIndex) {
+        // Play loads the failed song again, not the previous one.
+        _failedSongWaitingForPlay = false;
+        await _playFromQueue(_currentQueueIndex);
+        return;
+      }
       if (audioPlayer.audioSource == null) {
         final recentSong = latestResumableSong();
         if (recentSong != null) {
           await playResumableSong(recentSong);
           return;
         }
+      }
+      if (audioPlayer.processingState == ProcessingState.completed) {
+        // Play at the end restarts the song; play() alone starts nothing.
+        await playAgain();
+        // A pause during the seek recorded its choice: it wins.
+        if (!_queuePlayWhenReady) return;
+        _updatePlaybackState(force: true);
       }
       // Do NOT await play(): its future only completes when playback pauses/
       // stops/finishes (just_audio semantics), which would defer the resume
@@ -1970,7 +2025,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   @override
   Future<void> pause() async {
-    // Recorded even idle: a pending error advance reads it at landing.
+    // Recorded even idle: an error advance or replay seek reads it.
     _queuePlayWhenReady = false;
     try {
       listeningStatsService.recordListeningSessionProgress(
@@ -1997,6 +2052,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     _errorAdvancePending = false;
     _songTransitionCounter++;
     _debounceTimer?.cancel();
+    _failedSongWaitingForPlay = false;
     _completionEventPending = false;
     _currentLoadingIndex = -1;
     _currentLoadingTransitionId = -1;
@@ -2012,6 +2068,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     } catch (e, stackTrace) {
       logger.log('Error in stop()', error: e, stackTrace: stackTrace);
     }
+    // Publish the stopped player before super.stop() closes the session.
+    _updatePlaybackState(force: true);
     await super.stop();
   }
 
@@ -2120,6 +2178,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       _errorAdvancePending = false;
       _songTransitionCounter++;
       _queuePlayWhenReady = true;
+      _failedSongWaitingForPlay = false;
     }
     try {
       final songData = cloneMap(song);
@@ -2589,6 +2648,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     _errorAdvancePending = false;
     _songTransitionCounter++;
     _queuePlayWhenReady = true;
+    _failedSongWaitingForPlay = false;
     try {
       // Create a song-like map for the radio stream
       final radioSong = {
@@ -2810,11 +2870,14 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         await _playFromQueue(0, playWhenReady: playWhenReady);
       } else if (playNextSongAutomatically.value &&
           _currentLoadingIndex == -1) {
-        // At end of queue with auto-play enabled - trigger background fetch
+        // Publish the end state even if the background fetch adds nothing.
         unawaited(_backgroundAddSongsToQueue());
+        _updatePlaybackState(force: true);
       } else {
         if (audioPlayer.processingState != ProcessingState.completed) {
           await stop();
+        } else {
+          _updatePlaybackState(force: true);
         }
       }
 
@@ -2868,7 +2931,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         countCurrentTick: true,
         wasPlaying: audioPlayer.playing,
       );
-      await audioPlayer.seek(Duration.zero);
+      // No index on the first clip: naming it reloads it on desktop.
+      await audioPlayer.seek(
+        Duration.zero,
+        index: audioPlayer.currentIndex == 0 ? null : 0,
+      );
       final song = currentSong;
       if (song != null) {
         listeningStatsService.startListeningSession(
@@ -2982,7 +3049,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
       shuffleNotifier.value = shuffleEnabled;
       unawaited(Hive.box('settings').put('shuffleEnabled', shuffleEnabled));
-      await audioPlayer.setShuffleModeEnabled(shuffleEnabled);
+      // Never the player's shuffle: it would shuffle one song's clips.
+      await audioPlayer.setShuffleModeEnabled(false);
 
       if (_queueList.isEmpty) return;
 
