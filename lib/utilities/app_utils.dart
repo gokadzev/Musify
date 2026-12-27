@@ -117,9 +117,11 @@ String formatMonthPeriodLabel(Locale locale, String monthKey) {
       : '${label[0].toUpperCase()}${label.substring(1)}';
 }
 
+/// The stream [quality] picks, so a mid-flight quality change keeps its own.
 AudioOnlyStreamInfo? selectAudioOnlyStreamForQuality(
-  List<AudioOnlyStreamInfo> availableSources,
-) {
+  List<AudioOnlyStreamInfo> availableSources, {
+  String? quality,
+}) {
   if (availableSources.isEmpty) return null;
 
   final compatibleSources = _filterCompatibleAudioOnlySources(availableSources);
@@ -129,7 +131,7 @@ AudioOnlyStreamInfo? selectAudioOnlyStreamForQuality(
             : List<AudioOnlyStreamInfo>.from(availableSources))
         ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
 
-  final qualitySetting = audioQualitySetting.value;
+  final qualitySetting = quality ?? audioQualitySetting.value;
 
   if (qualitySetting == 'low') {
     return selectionPool.last;

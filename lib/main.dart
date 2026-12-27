@@ -49,6 +49,7 @@ import 'package:musify/services/playlist_sharing.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/storage_migration_service.dart';
 import 'package:musify/services/update_manager.dart';
 import 'package:musify/services/windows_media_controls.dart';
 import 'package:musify/theme/app_themes.dart';
@@ -57,6 +58,7 @@ import 'package:musify/utilities/language_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/utilities/sharing_intent.dart';
+import 'package:musify/widgets/desktop_shortcuts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
@@ -300,6 +302,10 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
             systemNavigationBarIconBrightness: iconBrightness,
           ),
           child: MaterialApp.router(
+            // Keyboard shortcuts are desktop-only; phones skip the key handler.
+            builder: supportsDesktopShortcuts
+                ? (context, child) => DesktopShortcuts(child: child!)
+                : null,
             themeMode: themeMode,
             darkTheme: getAppTheme(colorScheme),
             theme: getAppTheme(colorScheme),
@@ -326,9 +332,16 @@ void main() async {
 
 Future<void> initialisation() async {
   try {
-    applicationDirPath =
-        '${(await getApplicationDocumentsDirectory()).path}/Musify';
+    final docsDir = (await getApplicationDocumentsDirectory()).path;
+    applicationDirPath = '$docsDir/Musify';
     localFilesCacheDirPath = (await getTemporaryDirectory()).path;
+    final migrate = await needsStorageMigration(
+      oldDir: docsDir,
+      newDir: applicationDirPath,
+    );
+    if (migrate) {
+      await migrateLegacyBoxFiles(oldDir: docsDir, newDir: applicationDirPath);
+    }
     await FilePaths.ensureDirectoriesExist();
 
     Hive.init(applicationDirPath);
@@ -339,6 +352,11 @@ Future<void> initialisation() async {
       Hive.openBox('userNoBackup'),
       Hive.openBox('cache'),
     ]);
+
+    if (migrate) {
+      await migrateOfflineSongFiles();
+      await markStorageMigrated(applicationDirPath);
+    }
 
     // Nothing else removes cache entries nobody asks for again.
     unawaited(cleanupOldCacheEntries());

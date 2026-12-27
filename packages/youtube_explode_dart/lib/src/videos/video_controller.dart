@@ -48,9 +48,9 @@ class VideoController {
         'X-Youtube-Client-Name': payload['context']!['client']!['clientName'],
         'X-Youtube-Client-Version':
             payload['context']!['client']!['clientVersion'],
-        if (ytCfg != null)
-          'X-Goog-Visitor-Id': ytCfg['INNERTUBE_CONTEXT']['client']
-              ['visitorData'],
+        if (ytCfg?['INNERTUBE_CONTEXT']?['client']?['visitorData']
+            case final String visitorId)
+          'X-Goog-Visitor-Id': visitorId,
         'Origin': 'https://www.youtube.com',
         'Sec-Fetch-Mode': 'navigate',
         'Content-Type': 'application/json',

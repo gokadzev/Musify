@@ -80,21 +80,19 @@ class RecommendedSongsSection extends StatelessWidget {
           itemBuilder: (context, index) {
             final song = songs[index];
             final borderRadius = getItemBorderRadius(index, songs.length);
-            return RepaintBoundary(
+            return SongBar(
               key: listItemKey(listKeyPrefix, index, song),
-              child: SongBar(
-                song,
-                true,
-                barPadding: const EdgeInsetsDirectional.only(
-                  top: 10,
-                  bottom: 10,
-                  start: 12,
-                ),
-                borderRadius: borderRadius,
-                onAdd: onAddSong != null && song is Map
-                    ? () => onAddSong!(song)
-                    : null,
+              song,
+              true,
+              barPadding: const EdgeInsetsDirectional.only(
+                top: 10,
+                bottom: 10,
+                start: 12,
               ),
+              borderRadius: borderRadius,
+              onAdd: onAddSong != null && song is Map
+                  ? () => onAddSong!(song)
+                  : null,
             );
           },
         ),
