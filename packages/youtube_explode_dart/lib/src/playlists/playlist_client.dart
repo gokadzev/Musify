@@ -27,7 +27,7 @@ class PlaylistClient {
       response.title ?? '',
       response.author ?? '',
       response.description ?? '',
-      ThumbnailSet(response.videos.firstOrNull?.id ?? id.value),
+      ThumbnailSet(_firstReadableVideoId(response) ?? id.value),
       Engagement(response.viewCount ?? 0, null, null),
       response.videoCount,
     );
@@ -35,9 +35,8 @@ class PlaylistClient {
 
   /// Enumerates videos included in the specified playlist.
   ///
-  /// A page whose item list could not be read at all (no recognized
-  /// container) throws instead of ending the stream as empty or
-  /// complete; only a recognized container holding zero items does.
+  /// Malformed rows are skipped, not fatal; an unreadable page or a
+  /// failed continuation throws, so partial lists are never cached whole.
   Stream<Video> getVideos(dynamic id) async* {
     id = PlaylistId.fromString(id);
     // Observed ids drive pagination progress; emitted ids dedupe the
@@ -79,25 +78,29 @@ class PlaylistClient {
       final before = encounteredVideoIds.length;
       var emitted = 0;
       for (final video in page.videos) {
-        // One row with an unusable id or channel is skipped, not fatal.
+        // Reading id/channelId can throw on a mistyped field; skip the row.
         Video? readable;
+        String? readableId;
         try {
-          if (video.id.isEmpty || emittedVideoIds.contains(video.id)) {
+          final videoId = video.id;
+          if (videoId.isEmpty || emittedVideoIds.contains(videoId)) {
             continue;
           }
-          encounteredVideoIds.add(video.id);
-          if (video.channelId.isEmpty) continue;
+          encounteredVideoIds.add(videoId);
+          final channelId = video.channelId;
+          if (channelId.isEmpty) continue;
+          readableId = videoId;
           readable = Video(
-            VideoId(video.id),
+            VideoId(videoId),
             video.title,
             video.author,
-            ChannelId(video.channelId),
+            ChannelId(channelId),
             video.uploadDateRaw.toDateTime(),
             video.uploadDateRaw,
             null,
             video.description,
             video.duration,
-            ThumbnailSet(video.id),
+            ThumbnailSet(readableId),
             null,
             Engagement(video.viewCount, null, null),
             false,
@@ -105,8 +108,8 @@ class PlaylistClient {
         } catch (_) {
           readable = null;
         }
-        if (readable != null) {
-          emittedVideoIds.add(video.id);
+        if (readable != null && readableId != null) {
+          emittedVideoIds.add(readableId);
           emitted++;
           yield readable;
         }
@@ -125,5 +128,15 @@ class PlaylistClient {
       }
       page = await page.nextPage(_httpClient);
     }
+  }
+
+  // A mistyped id field can throw on read; skip those rows.
+  String? _firstReadableVideoId(PlaylistPage page) {
+    for (final video in page.videos) {
+      try {
+        if (video.id.isNotEmpty) return video.id;
+      } catch (_) {}
+    }
+    return null;
   }
 }

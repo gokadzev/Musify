@@ -249,7 +249,7 @@ class _InitialData extends InitialData {
         // Some responses nest the token inside a commandExecutorCommand.
         final nested = endpoint
             .getJson<List<dynamic>>('commandExecutorCommand/commands')
-            ?.cast<JsonMap>()
+            ?.whereType<JsonMap>()
             .map((c) => c.getJson<String>('continuationCommand/token'))
             .nonNulls
             .firstOrNull;
@@ -417,11 +417,13 @@ class _RendererVideo implements _Video {
   String get author =>
       root
           .getJson<List<dynamic>>('ownerText/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       root
           .getJson<List<dynamic>>('shortBylineText/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -439,7 +441,8 @@ class _RendererVideo implements _Video {
   String get title =>
       root
           .getJson<List<dynamic>>('title/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -447,7 +450,8 @@ class _RendererVideo implements _Video {
   String get description =>
       root
           .getJson<List<dynamic>>('descriptionSnippet')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -466,7 +470,8 @@ class _RendererVideo implements _Video {
 
   String? get _videoInfo => root
       .getJson<List<dynamic>>('videoInfo/runs')
-      ?.cast<Map<dynamic, dynamic>>()
+      ?.whereType<Map<dynamic, dynamic>>()
+      .toList()
       .parseRuns();
 }
 
@@ -513,11 +518,11 @@ class _LockupVideo implements _Video {
     final overlays =
         root.getJson<List<dynamic>>('contentImage/thumbnailViewModel/overlays');
     if (overlays == null) return null;
-    for (final overlay in overlays.cast<JsonMap>()) {
+    for (final overlay in overlays.whereType<JsonMap>()) {
       final badges = overlay
           .getJson<List<dynamic>>('thumbnailBottomOverlayViewModel/badges');
       if (badges == null) continue;
-      for (final badge in badges.cast<JsonMap>()) {
+      for (final badge in badges.whereType<JsonMap>()) {
         final text = badge.getJson<String>('thumbnailBadgeViewModel/text');
         final parsed = text?.toDuration();
         if (parsed != null) return parsed;
@@ -543,7 +548,8 @@ class _MusicVideo implements _Video {
       root
           .getJson<List<dynamic>>(
               'flexColumns/$column/musicResponsiveListItemFlexColumnRenderer/text/runs')
-          ?.cast<Map<dynamic, dynamic>>() ??
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList() ??
       const [];
 
   @override
