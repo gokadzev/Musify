@@ -85,10 +85,15 @@ void main() {
     await LibraryMergeService.exportLibrary();
     final remote = SyncDocument()
       ..capture({'wrappedListeningStats': recap(2)}, null, 'remote');
-    var once = false;
+    var prepared = false;
+    var flushed = false;
     LibraryMergeService.fault = (stage) async {
-      if (stage == 'recapFlushed' && !once) {
-        once = true;
+      if (stage == 'prepared' && !prepared) {
+        prepared = true;
+        listeningStatsService.recordListeningTime(const Duration(seconds: 60));
+      }
+      if (stage == 'recapFlushed' && !flushed) {
+        flushed = true;
         listeningStatsService.recordListeningTime(const Duration(seconds: 180));
       }
     };
@@ -96,7 +101,7 @@ void main() {
       payload(remote, categories: {SyncCategory.recap}),
       categories: {SyncCategory.recap},
     );
-    expect(seconds(), 180);
+    expect(seconds(), 240);
   });
   test('failed favourites merge preserves listening progress', () async {
     await Hive.box('user').put('likedSongs', [song('a')]);

@@ -26,6 +26,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/constants/artist_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/local_files_service.dart';
@@ -33,6 +34,7 @@ import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
+import 'package:musify/utilities/repeat_mode_utils.dart';
 import 'package:musify/widgets/now_playing/marquee_text_widget.dart';
 import 'package:musify/widgets/playback_icon_button.dart';
 import 'package:musify/widgets/position_slider.dart';
@@ -178,9 +180,10 @@ class NowPlayingControls extends StatelessWidget {
 
   ({String artist, String artistId, String sourceSongId, String videoAuthor})
   _extractArtistInfo(MediaItem metadata) {
+    final artistId = metadata.extras?['artistId']?.toString().trim() ?? '';
     return (
       artist: metadata.artist?.trim() ?? '',
-      artistId: metadata.extras?['artistId']?.toString().trim() ?? '',
+      artistId: isPlaceholderChannelId(artistId) ? '' : artistId,
       sourceSongId: metadata.extras?['ytid']?.toString().trim() ?? '',
       videoAuthor: metadata.extras?['videoAuthor']?.toString().trim() ?? '',
     );
@@ -397,16 +400,10 @@ class PlayerControlButtons extends StatelessWidget {
                 ),
               ),
               onPressed: () {
-                final AudioServiceRepeatMode newMode;
-                if (repeatMode == AudioServiceRepeatMode.none) {
-                  newMode = queue.length <= 1
-                      ? AudioServiceRepeatMode.one
-                      : AudioServiceRepeatMode.all;
-                } else if (repeatMode == AudioServiceRepeatMode.all) {
-                  newMode = AudioServiceRepeatMode.one;
-                } else {
-                  newMode = AudioServiceRepeatMode.none;
-                }
+                final newMode = nextRepeatMode(
+                  repeatMode,
+                  queueLength: queue.length,
+                );
                 repeatNotifier.value = newMode;
                 audioHandler.setRepeatMode(newMode);
               },
@@ -469,6 +466,12 @@ class _PlaybackControlsRow extends StatelessWidget {
                     backgroundColor: colorScheme.primary,
                     iconSize: controlIconSize,
                     padding: playPadding,
+                    shape: const StarBorder(
+                      points: 8,
+                      pointRounding: 0.8,
+                      valleyRounding: 0.2,
+                      innerRadiusRatio: 0.6,
+                    ),
                   ),
                   SizedBox(width: buttonSpacing),
                   _PlaybackControlButton(

@@ -161,6 +161,27 @@ class YoutubeApiClient {
     },
   }, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false');
 
+  /// iOS "producer" client. It needs no JS player and no PO Token. yt-dlp
+  /// uses it as an anonymous fallback when [visionOs] can't play a "made for
+  /// kids" video, which [visionOs] doesn't serve.
+  static const iosProducer = YoutubeApiClient({
+    'context': {
+      'client': {
+        'clientName': 'IOS_PRODUCER',
+        'clientVersion': '0.147.945',
+        'deviceMake': 'Apple',
+        'deviceModel': 'iPhone16,2',
+        'userAgent':
+            'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+        'osName': 'iPhone',
+        'osVersion': '18.3.2.22D82',
+        'hl': 'en',
+        'timeZone': 'UTC',
+        'utcOffsetMinutes': 0,
+      },
+    },
+  }, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false');
+
   /// Used by yt-dlp as a fallback for age-gated/age-restricted videos when
   /// [visionOs] can't access them (`WEB_EMBEDDED_PLAYER`, embed-page
   /// context). Only works for videos the owner allows to be embedded, and
