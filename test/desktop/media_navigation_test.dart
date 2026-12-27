@@ -27,6 +27,7 @@ void main() {
     playNextSongAutomatically.value = false;
     offlineMode.value = false;
     repeatNotifier.value = AudioServiceRepeatMode.none;
+    shuffleNotifier.value = false;
     logCount = logger.getLogCount();
     handler = MusifyAudioHandler();
     await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -82,6 +83,42 @@ void main() {
     expect(handler.canSkipToNext, false);
     expect(handler.hasPrevious, false);
   });
+
+  test(
+    'disabling shuffle retains added entries and the current song',
+    () async {
+      await handler.addPlaylistToQueue([song('first'), song('original')]);
+      final currentId = handler.queue.value.first.id;
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.addToQueue(song('first'));
+      final manualId = handler.queue.value.last.id;
+      await handler.reorderQueue(handler.queue.value.length - 1, 0);
+      await handler.addToQueue(song('next'), playNext: true);
+      final nextId = handler.queue.value[handler.currentQueueIndex + 1].id;
+      await handler.addPlaylistToQueue([song('added'), song('removed')]);
+      final addedId = handler.queue.value[handler.queue.value.length - 2].id;
+      final removedId = handler.queue.value.last.id;
+      await handler.removeFromQueue(handler.queue.value.length - 1);
+
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+
+      final restored = handler.queue.value;
+      expect(restored.map((item) => item.title), [
+        'first',
+        'first',
+        'next',
+        'original',
+        'added',
+      ]);
+      expect(
+        restored.map((item) => item.id).toSet(),
+        containsAll([manualId, currentId, nextId, addedId]),
+      );
+      expect(restored.map((item) => item.id), isNot(contains(removedId)));
+      expect(handler.currentQueueIndex, 1);
+      expect(restored[handler.currentQueueIndex].id, currentId);
+    },
+  );
 
   test('paused auto picker cannot advance an exhausted queue', () async {
     await handler.addPlaylistToQueue([song('first')]);
