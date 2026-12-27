@@ -439,18 +439,22 @@ class SettingsPage extends StatelessWidget {
           context.l10n!.restoreUserData,
           FluentIcons.cloud_add_24_regular,
           onTap: () async {
+            final mode = await _chooseRestoreMode(context);
+            if (mode == null || !context.mounted) return;
             var storageChanged = false;
             try {
               await LocalSyncService.instance.pauseForStorageRestore();
               if (!context.mounted) return;
               final result = await restoreData(
                 context,
+                mode: mode,
                 onStorageChanged: (changed) => storageChanged = changed,
               );
               if (result.success) {
-                reloadSettingsFromStorage();
                 reloadSongLibraryStateFromStorage();
                 reloadPlaylistLibraryStateFromStorage();
+                if (mode == BackupRestoreMode.replace) {
+                reloadSettingsFromStorage();
                 reloadSearchHistoryFromStorage();
                 listeningStatsService.reload();
                 await audioHandler.setShuffleMode(
@@ -470,6 +474,7 @@ class SettingsPage extends StatelessWidget {
                     useSystemColor: useSystemColor.value,
                   );
                   NavigationManager.refreshRouter();
+                }
                 }
               }
               if (context.mounted) {
@@ -878,6 +883,31 @@ class SettingsPage extends StatelessWidget {
       ),
     );
   }
+
+  Future<BackupRestoreMode?> _chooseRestoreMode(BuildContext context) =>
+      showDialog<BackupRestoreMode>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(dialogContext.l10n!.backupRestoreChoice),
+          content: Text(dialogContext.l10n!.backupRestoreChoiceDescription),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(dialogContext.l10n!.cancel),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, BackupRestoreMode.replace),
+              child: Text(dialogContext.l10n!.backupRestoreReplace),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, BackupRestoreMode.merge),
+              child: Text(dialogContext.l10n!.backupRestoreMerge),
+            ),
+          ],
+        ),
+      );
 
   void _showPickerDialog(
     BuildContext context, {

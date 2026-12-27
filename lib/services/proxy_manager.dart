@@ -310,7 +310,7 @@ class ProxyManager {
   /// Returns the currently active YoutubeExplode client. Never null.
   YoutubeExplode getClientSync() => _sharedYt ?? _defaultYt;
 
-  Future<StreamManifest?> _validateDirect(
+  Future<StreamManifestWithHeaders?> _validateDirect(
     String songId,
     int timeoutSeconds,
   ) async {
@@ -326,7 +326,7 @@ class ProxyManager {
     }
   }
 
-  Future<StreamManifest?> _validateProxy(
+  Future<StreamManifestWithHeaders?> _validateProxy(
     ProxyInfo proxy,
     String songId,
     int timeoutSeconds, {
@@ -559,7 +559,7 @@ class ProxyManager {
     );
   }
 
-  Future<StreamManifest?> getSongManifest(String songId) async {
+  Future<StreamManifestWithHeaders?> getSongManifest(String songId) async {
     if (!useProxy.value) {
       return _validateDirect(songId, _validateDirectTimeout);
     }
@@ -581,7 +581,9 @@ class ProxyManager {
   ///
   /// Used as a last-resort after normal stream resolution fails, even when
   /// the user has not enabled routine proxy use.
-  Future<StreamManifest?> getSongManifestViaProxy(String songId) async {
+  Future<StreamManifestWithHeaders?> getSongManifestViaProxy(
+    String songId,
+  ) async {
     if (DateTime.now().difference(_lastFetched).inMinutes >=
         _proxyRefreshIntervalMinutes) {
       await _fetchProxies(allowWhenDisabled: true);
@@ -591,12 +593,12 @@ class ProxyManager {
     return _tryProxies(songId, allowWhenDisabled: true);
   }
 
-  Future<StreamManifest?> _tryProxies(
+  Future<StreamManifestWithHeaders?> _tryProxies(
     String songId, {
     bool allowWhenDisabled = false,
   }) async {
     if (!useProxy.value && !allowWhenDisabled) return null;
-    StreamManifest? manifest;
+    StreamManifestWithHeaders? manifest;
     var attempts = 0;
     const maxAttempts = 5;
     do {

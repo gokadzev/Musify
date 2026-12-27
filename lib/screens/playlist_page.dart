@@ -577,62 +577,70 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
   }
 
-  /// Removes [song] from the canonical list (and storage), then re-derives the view.
-  void _removeSong(Map song) {
-    final canonicalIndex = _originalPlaylistList.indexWhere(
-      (s) => s is Map && s['ytid'] == song['ytid'],
-    );
+  /// Removes the copy of [song] shown at [displayIndex], not the first copy.
+  void _removeSong(Map song, int displayIndex, List sourceList) {
+    final canonical = _originalPlaylistList;
+    bool sameSong(dynamic s) => s is Map && s['ytid'] == song['ytid'];
+    final identicalIndices = [
+      for (var i = 0; i < canonical.length; i++)
+        if (identical(canonical[i], song)) i,
+    ];
+    final int canonicalIndex;
+    if (identicalIndices.length == 1) {
+      canonicalIndex = identicalIndices.single;
+    } else {
+      // The nth copy on screen is the nth copy in canonical order.
+      final byIdentity = identicalIndices.isNotEmpty;
+      final matches = byIdentity
+          ? identicalIndices
+          : [
+              for (var i = 0; i < canonical.length; i++)
+                if (sameSong(canonical[i])) i,
+            ];
+      final shown = sourceList
+          .take(displayIndex + 1)
+          .where(byIdentity ? (s) => identical(s, song) : sameSong)
+          .length;
+      canonicalIndex = shown >= 1 && shown <= matches.length
+          ? matches[shown - 1]
+          : -1;
+    }
     if (canonicalIndex == -1) return;
 
     // Persist in canonical order, never the sorted view order.
     final canonicalPlaylist = {..._playlist, 'list': _originalPlaylistList};
-    if (!removeSongFromPlaylist(
-      canonicalPlaylist,
-      song,
-      removeOneAtIndex: canonicalIndex,
-    )) {
+    final place = playlistSongPlaceAt(canonicalPlaylist, canonicalIndex);
+    if (place == null ||
+        place.song['ytid'] != song['ytid'] ||
+        !removeSongFromPlaylist(
+          canonicalPlaylist,
+          song,
+          removeOneAtIndex: canonicalIndex,
+        )) {
+      if (mounted) showToast(context, context.l10n!.error);
       return;
     }
-    _updateSongsListOnRemove(canonicalIndex, song);
-  }
-
-  void _updateSongsListOnRemove(int indexToRestore, dynamic songToRemove) {
     _originalPlaylistList = List<dynamic>.from(_originalPlaylistList)
-      ..removeAt(indexToRestore);
+      ..removeAt(canonicalIndex);
     _applySort();
-    final playlistId = _playlist['ytid'];
-    if (mounted) {
-      setState(() {});
-      showToastWithButton(
-        context,
-        context.l10n!.songRemoved,
-        context.l10n!.undo.toUpperCase(),
-        () {
-          final result = addSongInCustomPlaylist(
-            context,
-            playlistId,
-            songToRemove,
-            indexToInsert: indexToRestore,
+    if (!mounted) return;
+    setState(() {});
+    showToastWithButton(
+      context,
+      context.l10n!.songRemoved,
+      context.l10n!.undo.toUpperCase(),
+      () {
+        // Restoring the occurrence, not re-adding: another copy may have stayed.
+        if (restoreSongsInPlaylist(canonicalPlaylist, [place]) > 0) {
+          _originalPlaylistList.insert(
+            canonicalIndex.clamp(0, _originalPlaylistList.length),
+            place.song,
           );
-          if (result == context.l10n!.songAdded &&
-              !_originalPlaylistList.any(
-                (song) => song['ytid'] == songToRemove['ytid'],
-              )) {
-            final safeIndex = indexToRestore.clamp(
-              0,
-              _originalPlaylistList.length,
-            );
-            _originalPlaylistList.insert(safeIndex, songToRemove);
-            _applySort();
-          }
-          if (mounted) setState(() {});
-        },
-      );
-    } else {
-      logger.log(
-        '(_updateSongsListOnRemove): Widget not mounted, cannot show undo toast.',
-      );
-    }
+          _applySort();
+        }
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   String _getSortTypeDisplayText(PlaylistSortType type) {
@@ -721,7 +729,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
       song,
       true,
       key: listItemKey('playlist_song', index, song),
-      onRemove: (isRemovable && !isSearching) ? () => _removeSong(song) : null,
+      onRemove: (isRemovable && !isSearching)
+          ? () => _removeSong(song, index, sourceList)
+          : null,
       onPlay: () {
         audioHandler.playPlaylistSong(
           playlist: _playlist,
