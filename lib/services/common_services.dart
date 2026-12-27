@@ -143,6 +143,15 @@ Future<String?> _getCachedSongUrl(
   String cacheKey,
   Duration cacheDuration,
 ) async {
+  final generation = _streamGeneration(songId);
+  // Invalidated while this check ran: the entry now stored is the
+  // retry's fresh URL, not the one checked here, so leave it alone.
+  Future<void> dropCheckedUrl() async {
+    if (generation != _streamGeneration(songId)) return;
+    await deleteData('cache', cacheKey);
+    await deleteData('cache', '${cacheKey}_date');
+  }
+
   final cachedUrl = await getData(
     'cache',
     cacheKey,
@@ -154,8 +163,7 @@ Future<String?> _getCachedSongUrl(
   }
 
   if (_isUrlExpired(cachedUrl)) {
-    await deleteData('cache', cacheKey);
-    await deleteData('cache', '${cacheKey}_date');
+    await dropCheckedUrl();
     return null;
   }
 
@@ -166,15 +174,16 @@ Future<String?> _getCachedSongUrl(
       cacheDate != null && now.difference(cacheDate) > _cacheValidationDuration;
 
   if (!isOld) {
-    return cachedUrl;
+    // Superseded while reading: resolve fresh instead of handing
+    // back the URL that was just invalidated.
+    return generation == _streamGeneration(songId) ? cachedUrl : null;
   }
 
   if (await _validateCachedUrl(songId, cachedUrl)) {
-    return cachedUrl;
+    return generation == _streamGeneration(songId) ? cachedUrl : null;
   }
 
-  await deleteData('cache', cacheKey);
-  await deleteData('cache', '${cacheKey}_date');
+  await dropCheckedUrl();
   return null;
 }
 
