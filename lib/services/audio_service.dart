@@ -2067,35 +2067,26 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     return fetchSongStreamUrl(song['ytid'], song['isLive'] ?? false);
   }
 
-  Future<String?> _getOfflineSongUrl(Map song) async {
-    final audioPath = song['audioPath']?.toString();
-    if (audioPath == null || audioPath.isEmpty) {
-      logger.log('Missing audioPath for offline song: ${song['ytid']}');
-      return null;
-    }
-
-    final file = File(audioPath);
-    if (await file.exists()) {
-      return audioPath;
-    }
-
-    logger.log('Offline audio file not found: $audioPath');
-
+  Future<String?> _getOfflineSongUrl(Map song, {String? excludePath}) async {
     final offlineSong = userOfflineSongs.value.firstWhere(
       (s) => s['ytid'] == song['ytid'],
       orElse: () => <String, dynamic>{},
     );
-
-    if (offlineSong.isNotEmpty && offlineSong['audioPath'] != null) {
-      final fallbackPath = offlineSong['audioPath']?.toString();
-      if (fallbackPath == null || fallbackPath.isEmpty) return null;
-      final fallbackFile = File(fallbackPath);
-      if (await fallbackFile.exists()) {
-        song['audioPath'] = fallbackPath;
-        return fallbackPath;
+    final candidates = <String?>[
+      song['audioPath']?.toString(),
+      offlineSong['audioPath']?.toString(),
+    ];
+    for (final audioPath in candidates) {
+      if (audioPath == null || audioPath.isEmpty || audioPath == excludePath) {
+        continue;
+      }
+      if (await isLocalFileAvailable(audioPath)) {
+        song['audioPath'] = audioPath;
+        return audioPath;
       }
     }
 
+    logger.log('Offline audio file not found: ${song['ytid']}');
     return null;
   }
 
@@ -2106,6 +2097,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     bool isOffline, {
     String? mediaId,
     bool allowOnlineRetry = true,
+    int offlineFileRetries = 0,
     int? transitionId,
     bool playWhenReady = true,
   }) async {
@@ -2197,22 +2189,30 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       }
 
       if (isOffline) {
-        // If offline mode is explicitly enabled, do not attempt any online
-        // fallback — respect the user's offline-only preference.
-        try {
-          if (offlineMode.value) {
-            return false;
-          }
-        } catch (_) {
-          // If offlineMode isn't accessible, fallthrough to attempt fallback.
+        // Retry the plain file first: the load may have died on its clips.
+        if (offlineFileRetries < 2) {
+          return _retryOfflineFile(
+            song,
+            songUrl,
+            mediaId: mediaId,
+            allowOnlineRetry: allowOnlineRetry,
+            retries: offlineFileRetries + 1,
+            excludePath: offlineFileRetries == 1 ? songUrl : null,
+            transitionId: transitionId,
+            playWhenReady: playWhenReady,
+          );
         }
-
-        return _attemptOfflineFallback(
-          song,
-          mediaId: mediaId,
-          transitionId: transitionId,
-          playWhenReady: playWhenReady,
-        );
+        if (allowOnlineRetry && !offlineMode.value) {
+          return _retryPlayWithFreshUrl(
+            song,
+            mediaId: mediaId,
+            transitionId: transitionId,
+            playWhenReady: playWhenReady,
+            preferDownloaded: false,
+          );
+        }
+        _lastError = e.toString();
+        return false;
       }
 
       if (allowOnlineRetry) {
@@ -2240,13 +2240,41 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     int? transitionId,
     bool playWhenReady = true,
     bool invalidateCache = false,
+    bool preferDownloaded = true,
   }) async {
+    if (_isStaleTransition(transitionId)) return false;
     final songId = song['ytid']?.toString();
-    if (songId == null || songId.isEmpty) return false;
+    if (songId == null || songId.isEmpty || isLocalSongId(songId)) {
+      return false;
+    }
 
+    // Before the file too, so a later stream lookup cannot return it dead.
     if (invalidateCache) await invalidateSongStreamCache(songId);
+    if (_isStaleTransition(transitionId)) return false;
+
+    if (preferDownloaded &&
+        song['isLive'] != true &&
+        await _resolveOfflineAndSetPaths(song)) {
+      if (_isStaleTransition(transitionId)) return false;
+      final fileUrl = await _getOfflineSongUrl(song);
+      if (fileUrl != null) {
+        final fileSource = await buildAudioSource(song, fileUrl, true);
+        if (fileSource != null) {
+          return _setAudioSourceAndPlay(
+            song,
+            fileSource,
+            fileUrl,
+            true,
+            mediaId: mediaId,
+            transitionId: transitionId,
+            playWhenReady: playWhenReady,
+          );
+        }
+      }
+    }
 
     final freshUrl = await fetchSongStreamUrl(songId, song['isLive'] ?? false);
+    if (_isStaleTransition(transitionId)) return false;
     if (freshUrl == null || freshUrl.isEmpty) return false;
 
     final freshSource = await buildAudioSource(song, freshUrl, false);
@@ -2264,16 +2292,46 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     );
   }
 
-  Future<bool> _attemptOfflineFallback(
-    Map song, {
+  Future<bool> _retryOfflineFile(
+    Map song,
+    String songUrl, {
     String? mediaId,
+    bool allowOnlineRetry = true,
+    int retries = 1,
+    String? excludePath,
     int? transitionId,
     bool playWhenReady = true,
   }) async {
-    if (offlineMode.value) return false;
-    return _retryPlayWithFreshUrl(
+    if (_isStaleTransition(transitionId)) return false;
+    final fileUrl =
+        await _getOfflineSongUrl(song, excludePath: excludePath) ??
+        (excludePath == null && await isLocalFileAvailable(songUrl)
+            ? songUrl
+            : null);
+    if (_isStaleTransition(transitionId)) return false;
+    if (fileUrl == null) {
+      if (allowOnlineRetry && !offlineMode.value) {
+        return _retryPlayWithFreshUrl(
+          song,
+          mediaId: mediaId,
+          transitionId: transitionId,
+          playWhenReady: playWhenReady,
+          preferDownloaded: false,
+        );
+      }
+      return false;
+    }
+    final tag = mapToMediaItem(song);
+    return _setAudioSourceAndPlay(
       song,
+      isLocalContentUri(fileUrl)
+          ? AudioSource.uri(Uri.parse(fileUrl), tag: tag)
+          : AudioSource.file(fileUrl, tag: tag),
+      fileUrl,
+      true,
       mediaId: mediaId,
+      allowOnlineRetry: allowOnlineRetry,
+      offlineFileRetries: retries,
       transitionId: transitionId,
       playWhenReady: playWhenReady,
     );
