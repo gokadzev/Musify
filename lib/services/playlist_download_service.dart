@@ -192,13 +192,17 @@ class OfflinePlaylistService {
 
       final songsList = playlist['list'] as List<dynamic>;
 
-      if (!progressNotifier.value.isCancelled &&
+      final complete =
+          !progressNotifier.value.isCancelled &&
           progressNotifier.value.failed == 0 &&
           progressNotifier.value.completed == progressNotifier.value.total &&
           songsList.length == progressNotifier.value.total &&
           songsList.every(
             (song) => song is Map && isSongAlreadyOffline(song['ytid']),
-          )) {
+          );
+      // A partial list downloads fine but is not the whole playlist, so
+      // it must not be marked offline as if it were.
+      if (complete && playlist['playlistSongsIncomplete'] != true) {
         // Create an offline version of the playlist
         final offlinePlaylist = {
           ...playlist,
@@ -267,6 +271,13 @@ class OfflinePlaylistService {
           ),
         );
 
+        if (context.mounted) {
+          showToast(
+            context,
+            '${context.l10n!.playlistDownloaded}: ${progressNotifier.value.completed}/${songsList.length}',
+          );
+        }
+      } else if (complete) {
         if (context.mounted) {
           showToast(
             context,
