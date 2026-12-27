@@ -15,17 +15,10 @@ import '../youtube_api_client.dart';
 import 'stream_controller.dart';
 import 'streams.dart';
 
-/// Builds the HTTP headers that must accompany any request to a stream URL
-/// minted by [client] (both the manifest-validation HEAD check and the
-/// actual byte-range download).
+/// Builds the HTTP headers that [client] itself sends, for requests to a
+/// stream URL it minted (the manifest-validation HEAD check and the
+/// byte-range download).
 ///
-/// YouTube's googlevideo.com CDN ties a streaming URL to the identity of the
-/// client that requested it (in particular its `User-Agent`) for app-style
-/// clients such as ANDROID_VR, ANDROID, and IOS. Requesting that URL later
-/// with a different (e.g. generic desktop-Chrome) `User-Agent` reliably
-/// yields an HTTP 403, even though the URL itself is valid and doesn't
-/// require a PO Token. This mismatch — not an invalid/expired URL — is the
-/// most common cause of "returned 403 (stream: ...)" errors.
 Map<String, String> clientRequestHeaders(YoutubeApiClient client) {
   final clientCtx = client.payload['context']?['client'];
   final userAgent = clientCtx is Map ? clientCtx['userAgent'] as String? : null;
@@ -53,10 +46,13 @@ class StreamClient {
   /// See [YoutubeApiClient] for all the possible clients that can be set using the [ytClients] parameter.
   /// If [ytClients] is null the library automatically manages the clients, otherwise only the clients provided are used.
   /// Currently by default only [YoutubeApiClient.visionOs] is used (mirroring yt-dlp's
-  /// `_DEFAULT_JSLESS_CLIENTS`, current as of 2026-08-18), since [YoutubeApiClient.androidVr]
+  /// `_DEFAULT_JSLESS_CLIENTS`), since [YoutubeApiClient.androidVr]
   /// — the previous secondary default — was blocked by YouTube on 2026-08-17 and dropped
   /// from yt-dlp's own defaults the next day. If a js solver is provided,
-  /// [YoutubeApiClient.safari] (`web`) is added as well, matching yt-dlp's `_DEFAULT_CLIENTS`.
+  /// [YoutubeApiClient.safari] (`web`) is added as well; note that yt-dlp
+  /// temporarily removed `web` from its own defaults in November 2026.
+  /// [YoutubeApiClient.iosProducer] needs no js solver and can be passed in
+  /// [ytClients] as a fallback for "made for kids" videos.
   ///
   ///
   /// Note: if using any android client youtube often prevents downloading the same stream multiple times or downloading more than one stream from the same manifest.
@@ -186,7 +182,9 @@ class StreamClient {
     if (!playerResponse.isVideoPlayable) {
       throw VideoUnplayableException.unplayable(
         videoId,
-        reason: playerResponse.videoPlayabilityError ?? '',
+        reason: playerResponse.videoPlayabilityError ??
+            playerResponse.playabilityInterstitialMessage ??
+            '',
       );
     }
 
@@ -204,10 +202,7 @@ class StreamClient {
   /// If you already know which [YoutubeApiClient] produced [streamInfo]
   /// (e.g. because you called [getManifest] with a single explicit
   /// `ytClients: [...]`), pass it as [ytClient] (or supply [headers]
-  /// yourself) — this is the fastest and most reliable option, since
-  /// YouTube's CDN ties a stream URL to the identity (in particular the
-  /// `User-Agent`) of the client that requested it, and a mismatched
-  /// `User-Agent` commonly causes an HTTP 403 even for a perfectly valid URL.
+  /// yourself) to send the headers that client uses. 
   ///
   /// If you omit both (the common case when [getManifest] was called with
   /// its default, multi-client behaviour and you can't tell which client a
@@ -310,7 +305,9 @@ class StreamClient {
     if (!playerResponse.isVideoPlayable) {
       throw VideoUnplayableException.unplayable(
         videoId,
-        reason: playerResponse.videoPlayabilityError ?? '',
+        reason: playerResponse.videoPlayabilityError ??
+            playerResponse.playabilityInterstitialMessage ??
+            '',
       );
     }
     yield* _parseStreamInfo(playerResponse.streams,

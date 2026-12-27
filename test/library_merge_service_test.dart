@@ -108,6 +108,25 @@ void main() {
     expect(store.get('localSyncBaselineV2'), isNull);
   });
 
+  test('backup additions are captured as local sync edits', () async {
+    final user = Hive.box('user');
+    await user.put('likedSongs', [song('local')]);
+    await LibraryMergeService.exportLibrary();
+    final baseline = Hive.box('userNoBackup').get('localSyncBaselineV2');
+
+    await LibraryMergeService.mergeBackup({
+      'likedSongs': [song('backup')],
+    });
+
+    expect(Hive.box('userNoBackup').get('localSyncBaselineV2'), baseline);
+    final exported = await LibraryMergeService.exportLibrary();
+    final merged = SyncDocument.fromMap(exported['document']).materialize();
+    expect(
+      (merged['likedSongs'] as List).map((song) => song['ytid']).toSet(),
+      {'local', 'backup'},
+    );
+  });
+
   test('a library that went missing is not synced as deleted', () async {
     await Hive.box('user').put('likedSongs', [song('a')]);
     await LibraryMergeService.exportLibrary();
