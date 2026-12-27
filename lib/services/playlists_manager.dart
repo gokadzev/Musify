@@ -59,6 +59,9 @@ final pinnedPlaylistIds = ValueNotifier<List<String>>(
 );
 final onlinePlaylists = ValueNotifier<List<Map>>([]);
 
+// Playlists whose in-memory list is partial: next open fetches again.
+final _partialPlaylistSongIds = <String>{};
+
 bool isArtistPlaylist(dynamic playlist) =>
     PlaylistUtils.isArtistPlaylist(playlist);
 
@@ -1205,9 +1208,11 @@ Future<Map?> _fetchYouTubePlaylist(String id) async {
     }
   }
 
-  // 5. Populate the song list if it is absent or empty.
+  // 5. Populate the song list if it is absent, empty or only partial.
   final list = playlist['list'];
-  if (list == null || (list is List && list.isEmpty)) {
+  if (list == null ||
+      (list is List && list.isEmpty) ||
+      _partialPlaylistSongIds.contains(id)) {
     playlist['list'] = await _loadSongsForPlaylist(playlist);
   }
 
@@ -1268,6 +1273,7 @@ Future<List> getSongsFromPlaylist(
         returnSongLayout(songList.length, song, playlistImage: playlistImage),
       );
     }
+    _partialPlaylistSongIds.remove(playlistId.toString());
     await _cachePlaylistSongs(playlistId.toString(), songList);
     return songList;
   } catch (e, stackTrace) {
@@ -1276,7 +1282,9 @@ Future<List> getSongsFromPlaylist(
       error: e,
       stackTrace: stackTrace,
     );
-    return [];
+    // Keep what arrived, marked partial so the next open retries.
+    _partialPlaylistSongIds.add(playlistId.toString());
+    return songList;
   }
 }
 
@@ -1308,6 +1316,7 @@ Future updatePlaylistList(BuildContext context, String playlistId) async {
 
     // Only a completed stream replaces the previous list.
     playlist['list'] = songList;
+    _partialPlaylistSongIds.remove(normalizedId);
     await _cachePlaylistSongs(normalizedId, songList);
     if (context.mounted) showToast(context, context.l10n!.playlistUpdated);
     return playlist;
