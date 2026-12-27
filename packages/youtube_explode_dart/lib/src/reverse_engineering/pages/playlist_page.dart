@@ -6,7 +6,6 @@ import '../../extensions/helpers_extension.dart';
 import '../../retry.dart';
 import '../models/initial_data.dart';
 import '../models/youtube_page.dart';
-import '../youtube_http_client.dart';
 
 // The WEB client stops issuing continuation tokens after ~200 videos; WEB_REMIX does not.
 const _musicContext = {
@@ -62,15 +61,21 @@ class PlaylistPage extends YoutubePage<_InitialData> {
     final token = initialData.continuationToken;
     if (token == null || token.isEmpty) return null;
 
+    // A failed continuation throws, so partial lists are never cached whole.
     final data = _useMusicClient
-        ? await httpClient.sendPost('browse', {
-            'context': _musicContext,
-            'continuation': token,
-          })
-        : await httpClient.sendContinuation('browse', token, headers: {
-            'x-youtube-client-name': '1',
-            'x-goog-visitor-id': _visitorData ?? '',
-          });
+        ? await httpClient.sendPost(
+            'browse',
+            {
+              'context': _musicContext,
+              'continuation': token,
+            },
+            validate: true)
+        : await httpClient.sendContinuation('browse', token,
+            headers: {
+              'x-youtube-client-name': '1',
+              'x-goog-visitor-id': _visitorData ?? '',
+            },
+            validate: true);
 
     final newInitialData = _InitialData(data);
     // No recognized item container is a failed page, not a real end.
@@ -78,8 +83,11 @@ class PlaylistPage extends YoutubePage<_InitialData> {
       throw TransientFailureException(
           'Playlist continuation page had no readable item list.');
     }
-    // Guard against infinite loops with a stuck token.
-    if (newInitialData.continuationToken == token) return null;
+    // A stuck token throws instead of ending the stream as if complete.
+    if (newInitialData.continuationToken == token) {
+      throw TransientFailureException(
+          'Playlist continuation token did not advance.');
+    }
 
     return PlaylistPage.id(
         playlistId, newInitialData, _visitorData, _useMusicClient);
@@ -89,10 +97,13 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   static Future<PlaylistPage> getViaMusicClient(
       YoutubeHttpClient httpClient, String id) {
     return retry(httpClient, () async {
-      final data = await httpClient.sendPost('browse', {
-        'context': _musicContext,
-        'browseId': id.startsWith('VL') ? id : 'VL$id',
-      });
+      final data = await httpClient.sendPost(
+          'browse',
+          {
+            'context': _musicContext,
+            'browseId': id.startsWith('VL') ? id : 'VL$id',
+          },
+          validate: true);
       return PlaylistPage.id(id, _InitialData(data), null, true);
     });
   }
@@ -107,12 +118,16 @@ class PlaylistPage extends YoutubePage<_InitialData> {
       // Fallback: fetch via the browse API. Needed for Mixes and YT Music playlists
       // whose initial HTML page doesn't embed the video list.
       try {
-        final data = await httpClient.sendPost('browse', {
-          'browseId': page.initialData.browseId ?? id,
-        }, headers: {
-          'x-youtube-client-name': '1',
-          'x-goog-visitor-id': page.initialData.visitorData ?? '',
-        });
+        final data = await httpClient.sendPost(
+            'browse',
+            {
+              'browseId': page.initialData.browseId ?? id,
+            },
+            headers: {
+              'x-youtube-client-name': '1',
+              'x-goog-visitor-id': page.initialData.visitorData ?? '',
+            },
+            validate: true);
         final browsePage = PlaylistPage.id(
             id, _InitialData(data), page.initialData.visitorData);
         if (browsePage.videos.isNotEmpty) return browsePage;

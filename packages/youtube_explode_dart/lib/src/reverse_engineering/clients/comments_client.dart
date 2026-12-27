@@ -35,7 +35,8 @@ class CommentsClient {
       return null;
     }
 
-    final data = await httpClient.sendContinuation('next', continuation);
+    final data =
+        await httpClient.sendContinuation('next', continuation, validate: true);
     return CommentsClient(data);
   }
 
@@ -44,7 +45,8 @@ class CommentsClient {
     YoutubeHttpClient httpClient,
     String token,
   ) async {
-    final data = await httpClient.sendContinuation('next', token);
+    final data =
+        await httpClient.sendContinuation('next', token, validate: true);
     return CommentsClient(data);
   }
 
@@ -128,7 +130,8 @@ onResponseReceivedEndpoints[1].reloadContinuationItemsCommand.continuationItems[
       return null;
     }
 
-    final data = await httpClient.sendContinuation('next', _continuationToken!);
+    final data = await httpClient.sendContinuation('next', _continuationToken!,
+        validate: true);
     return CommentsClient(data);
   }
 }

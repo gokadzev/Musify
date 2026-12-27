@@ -24,13 +24,14 @@ class SearchPage extends YoutubePage<_InitialData> {
       : super.fromInitialData(initialData);
 
   Future<SearchPage?> nextPage(YoutubeHttpClient httpClient) async {
-    if (initialData.continuationToken?.isEmpty == null ||
+    if (initialData.continuationToken?.isNotEmpty != true ||
         initialData.estimatedResults == 0) {
       return null;
     }
 
     final data = await httpClient.sendContinuation(
-        'search', initialData.continuationToken!);
+        'search', initialData.continuationToken!,
+        validate: true);
     return SearchPage.id(queryString, _InitialData(data));
   }
 

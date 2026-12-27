@@ -30,7 +30,8 @@ class ChannelUploadPage extends YoutubePage<_InitialData> {
       return null;
     }
 
-    final data = await httpClient.sendContinuation('browse', initialData.token);
+    final data = await httpClient.sendContinuation('browse', initialData.token,
+        validate: true);
     return ChannelUploadPage.id(channelId, type, _InitialData(data, type));
   }
 

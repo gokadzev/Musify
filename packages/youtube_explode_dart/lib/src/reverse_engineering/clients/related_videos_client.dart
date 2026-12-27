@@ -131,8 +131,8 @@ class RelatedVideosClient {
     if (continuation == null) {
       return null;
     }
-    final response =
-        await client.sendPost('next', {'continuation': continuation});
+    final response = await client
+        .sendPost('next', {'continuation': continuation}, validate: true);
     if (response
         case {
           'onResponseReceivedEndpoints': [
