@@ -348,7 +348,19 @@ class SyncDocument {
       if ((b['value'] as List).isEmpty && (a['value'] as List).isNotEmpty)
         return a;
     }
-    final newest = _compare(a, b) >= 0 ? a : b;
+    var comparison = _compare(a, b);
+    if (comparison == 0 && kind == 'playlistSong') {
+      final left = a['occurrences'];
+      final right = b['occurrences'];
+      if (left == null && right != null) {
+        comparison = -1;
+      } else if (left != null && right == null) {
+        comparison = 1;
+      } else if (left != null && right != null) {
+        comparison = canonicalSync(left).compareTo(canonicalSync(right));
+      }
+    }
+    final newest = comparison >= 0 ? a : b;
     if (!_aggregated(kind)) return newest;
     if (kind == 'recapMonth') {
       final epoch = _compareEpoch(a['epoch'], b['epoch']);

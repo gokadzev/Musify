@@ -130,6 +130,79 @@ void main() {
     expect(again[0]['details']['label'], 'one');
   });
 
+  test('equal-stamp duplicate metadata converges in every merge order', () {
+    final docs = [
+      for (final title in ['First A', 'First B', 'First C'])
+        document({
+          'customPlaylists': [
+            {
+              ...playlist('mix', []),
+              'list': [song('a', title), song('a', 'Same')],
+            },
+          ],
+        }),
+    ];
+    expectConverges(docs);
+
+    final a = copyDocument(docs[0]);
+    final b = copyDocument(docs[1]);
+    a.join(b);
+    b.join(a);
+    expect(canonicalSync(a.records), canonicalSync(b.records));
+    expect(canonicalSync(a.materialize()), canonicalSync(b.materialize()));
+    expect(a.join(b), 0);
+    expect(b.join(a), 0);
+  });
+
+  test('equal-stamp legacy records retain occurrence metadata', () {
+    final modern = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Same')],
+        },
+      ],
+    });
+    final records = modern.toMap()['records'] as Map;
+    for (final cell in records.values) {
+      (cell as Map).remove('occurrences');
+    }
+    final legacy =
+        SyncDocument.fromMap({...modern.toMap(), 'records': records})
+          ..join(modern);
+    modern.join(legacy);
+    expect(canonicalSync(legacy.records), canonicalSync(modern.records));
+    final tracks = legacy.materialize()['customPlaylists'][0]['list'] as List;
+    expect(tracks.map((track) => track['title']), ['First', 'Same']);
+  });
+
+  test('newer removal wins over older occurrence metadata', () {
+    final older = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Same')],
+        },
+      ],
+    });
+    final newer = copyDocument(older);
+    final baseline = newer.materialize();
+    newer.capture({
+      ...baseline,
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'Same')],
+        },
+      ],
+    }, baseline, 'device');
+    older.join(newer);
+    newer.join(older);
+    expect(canonicalSync(older.records), canonicalSync(newer.records));
+    final tracks = older.materialize()['customPlaylists'][0]['list'] as List;
+    expect(tracks.map((track) => track['title']), ['Same']);
+  });
+
   test('editing and removing one duplicate syncs its own metadata', () {
     final a = document({
       'customPlaylists': [
