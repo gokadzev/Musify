@@ -552,7 +552,7 @@ class SyncDocument {
     }) {
       if (raw == null) return;
       if (raw is! List) throw FormatException('Invalid $kind list');
-      final ids = <String>[];
+      final ids = <String>{};
       for (final item in raw) {
         final id = strings
             ? item.toString()
@@ -564,13 +564,12 @@ class SyncDocument {
         // whole library from syncing.
         if (id == null || id.isEmpty) continue;
         if (kind != 'searchHistory' && !isSafeId(id)) continue;
-        if (ids.contains(id)) continue;
-        ids.add(id);
+        if (!ids.add(id)) continue;
         result[_key(kind, parent, id)] = strings
             ? true
             : _portableMap(item as Map);
       }
-      if (order) result[_key('${kind}Order', '', parent)] = ids;
+      if (order) result[_key('${kind}Order', '', parent)] = ids.toList();
     }
 
     mapList('likedSongs', library['likedSongs']);
