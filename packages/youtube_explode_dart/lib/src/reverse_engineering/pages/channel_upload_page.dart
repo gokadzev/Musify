@@ -73,7 +73,17 @@ class _InitialData extends InitialData {
     if (content.isEmpty) {
       return const <ChannelVideo>[];
     }
-    return content.map(_parseContent).nonNulls.toList();
+    // One malformed upload must not take the whole page down with it.
+    return content
+        .map((e) {
+          try {
+            return _parseContent(e);
+          } catch (_) {
+            return null;
+          }
+        })
+        .nonNulls
+        .toList();
   }
 
   List<JsonMap> getContentContext() {
@@ -83,9 +93,10 @@ class _InitialData extends InitialData {
         'contents/twoColumnBrowseResultsRenderer/tabs',
       );
       final selectedTab = tabs
-          ?.map((e) => e['tabRenderer'])
-          .cast<JsonMap>()
-          .firstWhereOrNull((e) => e['selected'] as bool? ?? false);
+          ?.whereType<JsonMap>()
+          .map((e) => e.getJson<JsonMap>('tabRenderer'))
+          .nonNulls
+          .firstWhereOrNull((e) => e['selected'] == true);
       var render = selectedTab?.getJson<JsonMap>('content');
 
       if (render != null) {
@@ -93,17 +104,20 @@ class _InitialData extends InitialData {
           final sectionContents = render.getJson<List<dynamic>>(
             'sectionListRenderer/contents',
           );
-          final firstSection = sectionContents?.firstOrNull as JsonMap?;
+          final firstSection =
+              sectionContents?.whereType<JsonMap>().firstOrNull;
           render = firstSection
               ?.getJson<List<dynamic>>(
                 'itemSectionRenderer/contents',
               )
-              ?.firstOrNull as JsonMap?;
+              ?.whereType<JsonMap>()
+              .firstOrNull;
 
           if (render?.containsKey('gridRenderer') ?? false) {
             context = render
                 ?.getJson<List<dynamic>>('gridRenderer/items')
-                ?.cast<JsonMap>();
+                ?.whereType<JsonMap>()
+                .toList();
           } else if (render?.containsKey('messageRenderer') ?? false) {
             // Workaround for no-videos.
             context = const [];
@@ -111,7 +125,8 @@ class _InitialData extends InitialData {
         } else if (render.containsKey('richGridRenderer')) {
           context = render
                   .getJson<List<dynamic>>('richGridRenderer/contents')
-                  ?.cast<JsonMap>() ??
+                  ?.whereType<JsonMap>()
+                  .toList() ??
               const [];
         }
       }
@@ -119,11 +134,13 @@ class _InitialData extends InitialData {
     if (context == null && root.containsKey('onResponseReceivedActions')) {
       final firstAction = root
           .getJson<List<dynamic>>('onResponseReceivedActions')
-          ?.firstOrNull as JsonMap?;
+          ?.whereType<JsonMap>()
+          .firstOrNull;
       context = firstAction
           ?.getJson<List<dynamic>>(
               'appendContinuationItemsAction/continuationItems')
-          ?.cast<JsonMap>();
+          ?.whereType<JsonMap>()
+          .toList();
     }
     if (context == null) {
       throw FatalFailureException('Failed to get initial data context.', 0);
@@ -150,23 +167,25 @@ class _InitialData extends InitialData {
         'contents/twoColumnBrowseResultsRenderer/tabs',
       );
       final selectedTab = tabs
-          ?.map((e) => e['tabRenderer'])
-          .cast<JsonMap>()
-          .firstWhereOrNull((e) => e['selected'] as bool? ?? false);
+          ?.whereType<JsonMap>()
+          .map((e) => e.getJson<JsonMap>('tabRenderer'))
+          .nonNulls
+          .firstWhereOrNull((e) => e['selected'] == true);
       final sectionContents = selectedTab?.getJson<List<dynamic>>(
         'content/sectionListRenderer/contents',
       );
-      final firstSection = sectionContents?.firstOrNull as JsonMap?;
+      final firstSection = sectionContents?.whereType<JsonMap>().firstOrNull;
       final firstContentBlock = firstSection
           ?.getJson<List<dynamic>>(
             'itemSectionRenderer/contents',
           )
-          ?.firstOrNull as JsonMap?;
+          ?.whereType<JsonMap>()
+          .firstOrNull;
       final items =
           firstContentBlock?.getJson<List<dynamic>>('gridRenderer/items');
-      final continuationItemFromGrid =
-          items?.firstWhereOrNull((e) => e['continuationItemRenderer'] != null)
-              as JsonMap?;
+      final continuationItemFromGrid = items
+          ?.whereType<JsonMap>()
+          .firstWhereOrNull((e) => e['continuationItemRenderer'] != null);
       return continuationItemFromGrid?.getJson<JsonMap>(
         'continuationItemRenderer/continuationEndpoint/continuationCommand',
       );
@@ -174,12 +193,14 @@ class _InitialData extends InitialData {
     if (root.containsKey('onResponseReceivedActions')) {
       final firstAction = root
           .getJson<List<dynamic>>('onResponseReceivedActions')
-          ?.firstOrNull as JsonMap?;
+          ?.whereType<JsonMap>()
+          .firstOrNull;
       final continuationItems = firstAction?.getJson<List<dynamic>>(
         'appendContinuationItemsAction/continuationItems',
       );
-      final continuationItemFromAction = continuationItems?.firstWhereOrNull(
-          (e) => e['continuationItemRenderer'] != null) as JsonMap?;
+      final continuationItemFromAction = continuationItems
+          ?.whereType<JsonMap>()
+          .firstWhereOrNull((e) => e['continuationItemRenderer'] != null);
       return continuationItemFromAction?.getJson<JsonMap>(
         'continuationItemRenderer/continuationEndpoint/continuationCommand',
       );
@@ -214,7 +235,7 @@ class _InitialData extends InitialData {
         return ChannelVideo(
             VideoId(video.getJson<String>(
                 'onTap/innertubeCommand/reelWatchEndpoint/videoId')!),
-            video.getJson<String>('overlayMetadata/primaryText/content')!,
+            video.getJson<String>('overlayMetadata/primaryText/content') ?? '',
             Duration.zero,
             video.getJson<String>('thumbnail/sources/0/url') ??
                 video.getJson<String>(
@@ -255,17 +276,23 @@ class _InitialData extends InitialData {
       video.getJson<String>('title/simpleText') ??
           video
               .getJson<List<dynamic>>('title/runs')
-              ?.map((e) => (e as Map)['text'])
+              ?.whereType<Map>()
+              .map((e) => e['text']?.toString() ?? '')
               .join() ??
           '',
-      (video.getJson<List<dynamic>>('thumbnailOverlays')?.firstOrNull
-                  as JsonMap?)
+      (video
+                  .getJson<List<dynamic>>('thumbnailOverlays')
+                  ?.whereType<JsonMap>()
+                  .firstOrNull)
               ?.getJson<String>(
                 'thumbnailOverlayTimeStatusRenderer/text/simpleText',
               )
               ?.toDuration() ??
           Duration.zero,
-      (video.getJson<List<dynamic>>('thumbnail/thumbnails')?.last as JsonMap?)
+      (video
+                  .getJson<List<dynamic>>('thumbnail/thumbnails')
+                  ?.whereType<JsonMap>()
+                  .lastOrNull)
               ?.getT<String>('url') ??
           '',
       video.getJson<String>('publishedTimeText/simpleText') ?? '',

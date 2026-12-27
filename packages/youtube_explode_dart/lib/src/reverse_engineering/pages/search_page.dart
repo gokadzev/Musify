@@ -65,18 +65,18 @@ class _InitialData extends InitialData {
       final sectionContents = root.getJson<List<dynamic>>(
         'contents/twoColumnSearchResultsRenderer/primaryContents/sectionListRenderer/contents',
       );
-      final firstSection = sectionContents?.firstOrNull as JsonMap?;
+      final firstSection = jsonMapOrNull(sectionContents?.firstOrNull);
       return firstSection
           ?.getJson<List<dynamic>>('itemSectionRenderer/contents');
     }
     if (root['onResponseReceivedCommands'] != null) {
       final commands =
           root.getJson<List<dynamic>>('onResponseReceivedCommands');
-      final firstCmd = commands?.firstOrNull as JsonMap?;
+      final firstCmd = jsonMapOrNull(commands?.firstOrNull);
       final continuationItems = firstCmd?.getJson<List<dynamic>>(
         'appendContinuationItemsAction/continuationItems',
       );
-      final firstItem = continuationItems?.firstOrNull as JsonMap?;
+      final firstItem = jsonMapOrNull(continuationItems?.firstOrNull);
       return firstItem?.getJson<List<dynamic>>('itemSectionRenderer/contents');
     }
     return null;
@@ -91,18 +91,19 @@ class _InitialData extends InitialData {
       if (contents == null || contents.length <= 1) {
         return null;
       }
-      return (contents.elementAtSafe(1) as JsonMap?)?.getJson<String>(
+      return jsonMapOrNull(contents.elementAtSafe(1))?.getJson<String>(
         'continuationItemRenderer/continuationEndpoint/continuationCommand/token',
       );
     }
     if (root['onResponseReceivedCommands'] != null) {
       final commands =
           root.getJson<List<dynamic>>('onResponseReceivedCommands');
-      final firstCmd = commands?.firstOrNull as JsonMap?;
+      final firstCmd = jsonMapOrNull(commands?.firstOrNull);
       final continuationItems = firstCmd?.getJson<List<dynamic>>(
         'appendContinuationItemsAction/continuationItems',
       );
-      return (continuationItems?.elementAtSafe(1) as JsonMap?)?.getJson<String>(
+      return jsonMapOrNull(continuationItems?.elementAtSafe(1))
+          ?.getJson<String>(
         'continuationItemRenderer/continuationEndpoint/continuationCommand/token',
       );
     }
@@ -138,22 +139,23 @@ class _InitialData extends InitialData {
 
   late final String? continuationToken = _getContinuationToken();
 
-  late final int estimatedResults =
-      int.parse(root.getT<String>('estimatedResults') ?? '0');
+  // An estimate sent as a string or a number; unreadable reads as zero.
+  late final int estimatedResults = switch (root['estimatedResults']) {
+    final int value => value,
+    final String value => int.tryParse(value) ?? 0,
+    _ => 0,
+  };
 
   String _getChannelId(Map<String, dynamic> renderer) {
     final navEndpoint = renderer
-        .getJson<Map<String, dynamic>>('ownerText/runs/0/navigationEndpoint')!;
-
-    if (navEndpoint['browseEndpoint'] != null) {
-      return navEndpoint.getJson<String>('browseEndpoint/browseId')!;
-    }
-    if (navEndpoint['showDialogCommand'] != null) {
-      return navEndpoint.getJson<String>(
-          'showDialogCommand/panelLoadingStrategy/inlineContent/dialogViewModel/customContent/listViewModel/listItems/0/listItemViewModel/rendererContext/commandContext/onTap/innertubeCommand/browseEndpoint/browseId')!;
-    }
+        .getJson<Map<String, dynamic>>('ownerText/runs/0/navigationEndpoint');
+    final channelId = navEndpoint?.getJson<String>('browseEndpoint/browseId') ??
+        navEndpoint?.getJson<String>(
+            'showDialogCommand/panelLoadingStrategy/inlineContent/dialogViewModel/customContent/listViewModel/listItems/0/listItemViewModel/rendererContext/commandContext/onTap/innertubeCommand/browseEndpoint/browseId');
+    if (channelId != null && channelId.isNotEmpty) return channelId;
+    // The placeholder keeps the result playable instead of dropping it.
     _logger.warning('Could not parse channelId from search result');
-    return '';
+    return 'UC0000000000000000000000';
   }
 
   bool _hasVerifiedArtistBadge(JsonMap renderer) {
@@ -210,6 +212,32 @@ class _InitialData extends InitialData {
     return Uri.parse('https://$thumbnail');
   }
 
+  /// The text of a runs list, or empty when missing or of another shape.
+  String _runsText(JsonMap renderer, String path) =>
+      renderer
+          .getJson<List<dynamic>>(path)
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
+          .parseRuns() ??
+      '';
+
+  /// The readable thumbnails of a list; unusable entries are dropped.
+  List<Thumbnail> _thumbnails(List<dynamic>? entries,
+      {bool normalizeUrl = false}) {
+    final thumbnails = <Thumbnail>[];
+    for (final entry in entries ?? const []) {
+      if (entry is! Map) continue;
+      final url = entry['url'];
+      if (url is! String || url.isEmpty) continue;
+      thumbnails.add(Thumbnail(
+        normalizeUrl ? _parseThumbnailUri(url) : Uri.parse(url),
+        entry['height'] is int ? entry['height'] as int : 0,
+        entry['width'] is int ? entry['width'] as int : 0,
+      ));
+    }
+    return thumbnails;
+  }
+
   SearchResult? _parseContent(JsonMap? content) {
     if (content == null) {
       return null;
@@ -219,21 +247,9 @@ class _InitialData extends InitialData {
 
       return SearchVideo(
           VideoId(renderer.getT<String>('videoId')!),
-          renderer
-              .getJson<List<dynamic>>('title/runs')!
-              .cast<Map<dynamic, dynamic>>()
-              .parseRuns(),
-          renderer
-              .getJson<List<dynamic>>('ownerText/runs')!
-              .cast<Map<dynamic, dynamic>>()
-              .parseRuns(),
-          renderer
-                  .getJson<List<dynamic>>(
-                    'detailedMetadataSnippets/0/snippetText/runs',
-                  )
-                  ?.cast<Map<dynamic, dynamic>>()
-                  .parseRuns() ??
-              '',
+          _runsText(renderer, 'title/runs'),
+          _runsText(renderer, 'ownerText/runs'),
+          _runsText(renderer, 'detailedMetadataSnippets/0/snippetText/runs'),
           renderer.getJson<String>('lengthText/simpleText') ?? '',
           int.parse(
             renderer
@@ -246,15 +262,7 @@ class _InitialData extends InitialData {
                     .nullIfWhitespace ??
                 '0',
           ),
-          (renderer.getJson<List<dynamic>>('thumbnail/thumbnails') ?? const [])
-              .map(
-                (e) => Thumbnail(
-                  Uri.parse((e as Map)['url'] as String),
-                  (e)['height'],
-                  (e)['width'],
-                ),
-              )
-              .toList(),
+          _thumbnails(renderer.getJson<List<dynamic>>('thumbnail/thumbnails')),
           renderer.getJson<String>('publishedTimeText/simpleText'),
           renderer.getJson<String>('viewCountText/runs/1/text')?.trim() ==
               'watching',
@@ -271,20 +279,9 @@ class _InitialData extends InitialData {
               const [];
       return SearchPlaylist(
         PlaylistId(renderer.getT<String>('playlistId')!),
-        renderer.getJson<String>('title/simpleText')!,
-        renderer
-                .getJson<List<dynamic>>('videoCountText/runs')
-                ?.cast<Map<dynamic, dynamic>>()
-                .parseRuns()
-                .parseInt() ??
-            0,
-        thumbnails
-            .map((e) => Thumbnail(
-                  Uri.parse((e as Map)['url'] as String),
-                  (e)['height'],
-                  (e)['width'],
-                ))
-            .toList(),
+        renderer.getJson<String>('title/simpleText') ?? '',
+        _runsText(renderer, 'videoCountText/runs').parseInt() ?? 0,
+        _thumbnails(thumbnails),
       );
     }
     if (content['channelRenderer'] != null) {
@@ -292,17 +289,11 @@ class _InitialData extends InitialData {
 
       return SearchChannel(
         ChannelId(renderer.getT<String>('channelId')!),
-        renderer.getJson<String>('title/simpleText')!,
-        renderer
-                .getJson<List<dynamic>>('descriptionSnippet/runs')
-                ?.cast<Map<dynamic, dynamic>>()
-                .parseRuns() ??
-            '',
+        renderer.getJson<String>('title/simpleText') ?? '',
+        _runsText(renderer, 'descriptionSnippet/runs'),
         renderer.getJson<String>('videoCountText/runs/0/text').parseInt() ?? -1,
-        (renderer.getJson<List<dynamic>>('thumbnail/thumbnails') ?? const [])
-            .map((e) => Thumbnail(_parseThumbnailUri((e as Map)['url']),
-                (e)['height'], (e)['width']))
-            .toList(),
+        _thumbnails(renderer.getJson<List<dynamic>>('thumbnail/thumbnails'),
+            normalizeUrl: true),
         _hasVerifiedArtistBadge(renderer),
       );
     }
@@ -314,23 +305,18 @@ class _InitialData extends InitialData {
         return null;
       }
 
-      final thumbnails = viewModel
-          .getJson<List<dynamic>>(
-              'contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel/image/sources')!
-          .cast<Map<String, dynamic>>();
       return SearchPlaylist(
           PlaylistId(viewModel.getT<String>('contentId')!),
           viewModel.getJson<String>(
-              'metadata/lockupMetadataViewModel/title/content')!,
+                  'metadata/lockupMetadataViewModel/title/content') ??
+              '',
           viewModel
                   .getJson<String>(
-                      'contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel/overlays/0/thumbnailOverlayBadgeViewModel/thumbnailBadges/0/thumbnailBadgeViewModel/text')!
+                      'contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel/overlays/0/thumbnailOverlayBadgeViewModel/thumbnailBadges/0/thumbnailBadgeViewModel/text')
                   .parseInt() ??
               0,
-          thumbnails
-              .map((e) =>
-                  Thumbnail(Uri.parse(e['url']), e['height'], e['width']))
-              .toList());
+          _thumbnails(viewModel.getJson<List<dynamic>>(
+              'contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel/image/sources')));
     }
     // Here ignore 'horizontalCardListRenderer' & 'shelfRenderer'
     return null;
