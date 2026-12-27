@@ -23,7 +23,23 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   final String? _visitorData;
   final bool _useMusicClient;
 
+  /// Empty [videos] with this set is a failed request, not an empty playlist.
+  final bool videosUnavailable;
+
   late final List<_Video> videos = initialData.playlistVideos;
+
+  /// Whether another page can be asked for, even with no readable videos.
+  bool get hasContinuation {
+    final token = initialData.continuationToken;
+    return token != null && token.isNotEmpty;
+  }
+
+  /// Whether a recognized item container holds zero items: known empty.
+  bool get hasEmptyItemList => initialData.hasEmptyVideoItems;
+
+  /// Whether the playlist is there at all, as opposed to gone.
+  bool get exists => initialData.exists;
+
   late final String? title = initialData.title;
   late final String? description = initialData.description;
   late final String? author = initialData.author;
@@ -31,12 +47,15 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   late final int? videoCount = initialData.videoCount;
 
   PlaylistPage.id(this.playlistId, _InitialData initialData,
-      [this._visitorData, this._useMusicClient = false])
+      [this._visitorData,
+      this._useMusicClient = false,
+      this.videosUnavailable = false])
       : super.fromInitialData(initialData);
 
   PlaylistPage.parse(String raw, this.playlistId)
       : _visitorData = null,
         _useMusicClient = false,
+        videosUnavailable = false,
         super(parser.parse(raw), (root) => _InitialData(root));
 
   Future<PlaylistPage?> nextPage(YoutubeHttpClient httpClient) async {
@@ -54,6 +73,11 @@ class PlaylistPage extends YoutubePage<_InitialData> {
           });
 
     final newInitialData = _InitialData(data);
+    // No recognized item container is a failed page, not a real end.
+    if (!newInitialData.hasVideoItems) {
+      throw TransientFailureException(
+          'Playlist continuation page had no readable item list.');
+    }
     // Guard against infinite loops with a stuck token.
     if (newInitialData.continuationToken == token) return null;
 
@@ -92,10 +116,32 @@ class PlaylistPage extends YoutubePage<_InitialData> {
         final browsePage = PlaylistPage.id(
             id, _InitialData(data), page.initialData.visitorData);
         if (browsePage.videos.isNotEmpty) return browsePage;
+        // A continuation may still lead to the readable rows.
+        if (page.hasContinuation) return page;
+        if (browsePage.hasContinuation) return browsePage;
+        if (!page.initialData.exists || (page.videoCount ?? 0) > 0) {
+          // Gone, or it claims videos none of which could be read.
+          return PlaylistPage.id(
+              id, page.initialData, page.initialData.visitorData, false, true);
+        }
+        if (page.hasEmptyItemList || browsePage.hasEmptyItemList) {
+          // A recognized empty container means the playlist is empty.
+          return page;
+        }
+        // No recognized container anywhere: the list could not be read.
+        return PlaylistPage.id(
+            id, page.initialData, page.initialData.visitorData, false, true);
       } catch (_) {
-        // Browse failed — fall through and return what we have.
+        if (page.initialData.exists &&
+            (page.hasContinuation ||
+                ((page.videoCount ?? 0) == 0 && page.hasEmptyItemList))) {
+          // A continuation or a recognized empty list already stands.
+          return page;
+        }
+        // Metadata may be readable, but the list is not known empty.
+        return PlaylistPage.id(
+            id, page.initialData, page.initialData.visitorData, false, true);
       }
-      return page;
     });
   }
 }
@@ -110,10 +156,12 @@ class _InitialData extends InitialData {
     final params =
         root.getJson<List<dynamic>>('responseContext/serviceTrackingParams');
     final gfeedback = params
-        ?.firstWhereOrNull((e) => e['service'] == 'GFEEDBACK') as JsonMap?;
+        ?.whereType<JsonMap>()
+        .firstWhereOrNull((e) => e['service'] == 'GFEEDBACK');
     final paramList = gfeedback?.getJson<List<dynamic>>('params');
-    return (paramList?.firstWhereOrNull((e) => e['key'] == 'browse_id')
-            as JsonMap?)
+    return (paramList
+            ?.whereType<JsonMap>()
+            .firstWhereOrNull((e) => e['key'] == 'browse_id'))
         ?.getT<String>('value');
   }
 
@@ -128,31 +176,35 @@ class _InitialData extends InitialData {
 
   late final String? author = (root
           .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-          ?.elementAtSafe(1) as JsonMap?)
+          ?.whereType<JsonMap>()
+          .elementAtSafe(1))
       ?.getJson<List<dynamic>>(
         'playlistSidebarSecondaryInfoRenderer/videoOwner/videoOwnerRenderer/title/runs',
       )
-      ?.cast<Map<dynamic, dynamic>>()
+      ?.whereType<Map<dynamic, dynamic>>()
+      .toList()
       .parseRuns();
 
   late final int? viewCount = ((root
               .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-              ?.firstOrNull as JsonMap?)
+              ?.whereType<JsonMap>()
+              .firstOrNull)
           ?.getJson<List<dynamic>>('playlistSidebarPrimaryInfoRenderer/stats')
-          ?.elementAtSafe(1) as JsonMap?)
+          ?.whereType<JsonMap>()
+          .elementAtSafe(1))
       ?.getJson<String>('simpleText')
       .parseInt();
 
   late final int? videoCount = () {
     final stats = (root
-                .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-                ?.firstWhereOrNull(
-                    (e) => e['playlistSidebarPrimaryInfoRenderer'] != null)
-            as JsonMap?)
+            .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
+            ?.whereType<JsonMap>()
+            .firstWhereOrNull(
+                (e) => e['playlistSidebarPrimaryInfoRenderer'] != null))
         ?.getJson<List<dynamic>>('playlistSidebarPrimaryInfoRenderer/stats');
     if (stats == null) return null;
 
-    for (final stat in stats.cast<JsonMap>()) {
+    for (final stat in stats.whereType<JsonMap>()) {
       final text = stat.getJson<String>('runs/0/text');
       final suffix = stat.getJson<String>('runs/1/text');
       if (text != null && suffix != null && suffix.contains('video')) {
@@ -160,10 +212,8 @@ class _InitialData extends InitialData {
       }
     }
     // Fallback: use the first stat if none was labelled "video".
-    final first = stats.firstOrNull;
-    return first is Map
-        ? (first as JsonMap).getJson<String>('runs/0/text').parseInt()
-        : null;
+    final first = stats.whereType<JsonMap>().firstOrNull;
+    return first?.getJson<String>('runs/0/text').parseInt();
   }();
 
   String? get continuationToken {
@@ -210,6 +260,12 @@ class _InitialData extends InitialData {
     return null;
   }
 
+  /// Whether a recognized item container is present, even holding zero items.
+  bool get hasVideoItems => _videoItems != null;
+
+  /// Whether a recognized item container holds zero items: known empty.
+  bool get hasEmptyVideoItems => _videoItems?.isEmpty ?? false;
+
   /// The flat list of items (videos + continuation marker) for the current page.
   /// Handles both continuation responses and initial page loads.
   List<JsonMap>? get _videoItems {
@@ -217,22 +273,25 @@ class _InitialData extends InitialData {
     final actions = root.getJson<List<dynamic>>('onResponseReceivedActions') ??
         root.getJson<List<dynamic>>('onResponseReceivedCommands');
     if (actions != null) {
-      for (final action in actions.cast<JsonMap>()) {
+      for (final action in actions.whereType<JsonMap>()) {
         final items = action.getJson<List<dynamic>>(
                 'appendContinuationItemsAction/continuationItems') ??
             action.getJson<List<dynamic>>(
                 'reloadContinuationItemsCommand/continuationItems');
-        if (items != null) return items.cast<JsonMap>();
+        if (items != null) return items.whereType<JsonMap>().toList();
       }
     }
 
     // Music client: the rows sit in a musicPlaylistShelfRenderer.
     final musicSections = root.getJson<List<dynamic>>(
         'contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents');
-    for (final section in musicSections?.cast<JsonMap>() ?? const <JsonMap>[]) {
+    for (final section
+        in musicSections?.whereType<JsonMap>() ?? const <JsonMap>[]) {
       final contents =
           section.getJson<List<dynamic>>('musicPlaylistShelfRenderer/contents');
-      if (contents != null) return contents.cast<JsonMap>();
+      if (contents != null) {
+        return contents.whereType<JsonMap>().toList();
+      }
     }
 
     // Initial page: tabs → sectionList → itemSection → playlistVideoListRenderer.
@@ -240,20 +299,22 @@ class _InitialData extends InitialData {
         .getJson<List<dynamic>>('contents/twoColumnBrowseResultsRenderer/tabs');
     if (tabs == null) return null;
 
-    for (final tab in tabs.cast<JsonMap>()) {
+    for (final tab in tabs.whereType<JsonMap>()) {
       final sections = tab.getJson<List<dynamic>>(
           'tabRenderer/content/sectionListRenderer/contents');
       if (sections == null) continue;
 
-      for (final section in sections.cast<JsonMap>()) {
+      for (final section in sections.whereType<JsonMap>()) {
         final itemContents =
             section.getJson<List<dynamic>>('itemSectionRenderer/contents');
         if (itemContents == null) continue;
 
-        for (final item in itemContents.cast<JsonMap>()) {
+        for (final item in itemContents.whereType<JsonMap>()) {
           final contents =
               item.getJson<List<dynamic>>('playlistVideoListRenderer/contents');
-          if (contents != null) return contents.cast<JsonMap>();
+          if (contents != null) {
+            return contents.whereType<JsonMap>().toList();
+          }
         }
 
         // Newer layout: the videos sit directly in itemSectionRenderer/contents
@@ -264,7 +325,7 @@ class _InitialData extends InitialData {
             e is Map &&
             (e.containsKey('lockupViewModel') ||
                 e.containsKey('continuationItemRenderer')))) {
-          return itemContents.cast<JsonMap>();
+          return itemContents.whereType<JsonMap>().toList();
         }
       }
     }
@@ -277,30 +338,38 @@ class _InitialData extends InitialData {
 
     final result = <_Video>[];
     for (final item in items) {
-      final renderer = item['playlistVideoRenderer'] as JsonMap? ??
-          item['richItemRenderer']?['content']?['playlistVideoRenderer']
-              as JsonMap?;
-      if (renderer != null) {
-        result.add(_RendererVideo(renderer));
-        continue;
-      }
+      // One malformed row must not take the whole playlist down with it.
+      try {
+        final renderer = item.getJson<JsonMap>('playlistVideoRenderer') ??
+            item.getJson<JsonMap>(
+                'richItemRenderer/content/playlistVideoRenderer');
+        if (renderer != null) {
+          final video = _RendererVideo(renderer);
+          if (video.id.isNotEmpty) result.add(video);
+          continue;
+        }
 
-      // YouTube moved playlist rows (both on the initial page and on
-      // continuation/pagination requests) to a component-based
-      // `lockupViewModel` layout. Playlists also list channels and other
-      // playlists this way, so only keep entries that are actually videos.
-      final lockup = item['lockupViewModel'] as JsonMap?;
-      if (lockup != null &&
-          lockup['contentType'] == 'LOCKUP_CONTENT_TYPE_VIDEO') {
-        result.add(_LockupVideo(lockup));
-        continue;
-      }
+        // YouTube moved playlist rows (both on the initial page and on
+        // continuation/pagination requests) to a component-based
+        // `lockupViewModel` layout. Playlists also list channels and other
+        // playlists this way, so only keep entries that are actually videos.
+        final lockup = item.getJson<JsonMap>('lockupViewModel');
+        if (lockup != null &&
+            lockup['contentType'] == 'LOCKUP_CONTENT_TYPE_VIDEO') {
+          final video = _LockupVideo(lockup);
+          if (video.id.isNotEmpty) result.add(video);
+          continue;
+        }
 
-      final musicRow = item['musicResponsiveListItemRenderer'] as JsonMap?;
-      if (musicRow != null) {
-        final video = _MusicVideo(musicRow);
-        // Rows for unavailable tracks carry no video id.
-        if (video.id.isNotEmpty) result.add(video);
+        final musicRow =
+            item.getJson<JsonMap>('musicResponsiveListItemRenderer');
+        if (musicRow != null) {
+          final video = _MusicVideo(musicRow);
+          // Rows for unavailable tracks carry no video id.
+          if (video.id.isNotEmpty) result.add(video);
+        }
+      } catch (_) {
+        continue;
       }
     }
     return result;
@@ -327,7 +396,7 @@ class _RendererVideo implements _Video {
   _RendererVideo(this.root);
 
   @override
-  String get id => root.getT<String>('videoId')!;
+  String get id => root.getT<String>('videoId') ?? '';
 
   @override
   String get author =>

@@ -19,6 +19,12 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+/// The channel id a search result carries when the real one is unknown.
+const String placeholderChannelId = 'UC0000000000000000000000';
+
+bool isPlaceholderChannelId(String value) =>
+    value.trim() == placeholderChannelId;
+
 /// Cache versioning constants for artist-related data
 const int artistCatalogCacheVersion = 16;
 const int artistSearchCacheVersion = 10;
@@ -59,7 +65,8 @@ final class ArtistPatterns {
   static final audioVideoLyrics = RegExp(
     r'\b(official|audio|video|lyrics?|visuali[sz]er)\b',
   );
-  static final nonAlphanumeric = RegExp('[^a-z0-9&]+');
+  // Letters and digits of any script: a title in Japanese is not empty.
+  static final nonAlphanumeric = RegExp(r'[^\p{L}\p{N}&]+', unicode: true);
   static final multipleSpaces = RegExp(r'\s+');
 
   // Patterns for splitting featured artists

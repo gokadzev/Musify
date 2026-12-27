@@ -7,6 +7,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/library_merge_service.dart';
 
 final class MemoryFile extends PlatformFile {
   MemoryFile(this.name, this.data);
@@ -53,12 +54,14 @@ void main() {
     dir = await Directory.systemTemp.createTemp('restore_changed_test');
     Hive.init(dir.path);
     await Hive.openBox('user');
+    await Hive.openBox('userNoBackup');
     await Hive.openBox('settings');
     await Hive.box('user').put('likedSongs', ['original']);
     originalPicker = FilePickerPlatform.instance;
   });
   tearDown(() async {
     restoreFault = null;
+    LibraryMergeService.fault = null;
     FilePickerPlatform.instance = originalPicker;
     await Hive.close();
     await dir.delete(recursive: true);
@@ -123,6 +126,248 @@ void main() {
     expect(changed, isTrue);
     expect(Hive.box('user').get('likedSongs'), ['restored']);
   });
+
+  testWidgets('merge adds backup songs and playlists without replacing data', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final user = Hive.box('user');
+      await user.putAll({
+        'likedSongs': [
+          {
+            'ytid': 'shared',
+            'title': 'Local',
+            'audioPath': '/local/audio',
+            'hasLocalArtwork': true,
+          },
+        ],
+        'likedPlaylists': [
+          {'ytid': 'local-playlist', 'downloadedAt': 123, 'isOffline': true},
+        ],
+        'customPlaylists': [
+          {
+            'ytid': 'shared-playlist',
+            'title': 'Same name',
+            'source': 'user-created',
+            'list': [
+              {'ytid': 'local'},
+              {'ytid': 'local'},
+            ],
+          },
+        ],
+        'searchHistory': ['keep'],
+      });
+      await Hive.box('settings').put('theme', 'local');
+      await Hive.box('userNoBackup').put('localSyncBaselineV2', {
+        'likedSongs': ['baseline'],
+      });
+      final source = await Hive.openBox('sourceuser');
+      await source.putAll({
+        'likedSongs': [
+          {'ytid': 'shared', 'title': 'Backup'},
+          {
+            'ytid': 'new',
+            'audioPath': '/other/device',
+            'hasLocalArtwork': true,
+            'title': 'New',
+          },
+          {'ytid': 'new', 'title': 'Duplicate'},
+        ],
+        'customPlaylists': [
+          {
+            'ytid': 'shared-playlist',
+            'title': 'Backup name',
+            'source': 'user-created',
+            'list': [
+              {'ytid': 'local'},
+              {'ytid': 'new'},
+            ],
+          },
+          {
+            'ytid': 'different-playlist',
+            'title': 'Same name',
+            'source': 'user-created',
+            'list': [
+              {'ytid': 'new'},
+              {'ytid': 'new'},
+            ],
+          },
+        ],
+        'playlistFolders': [
+          {
+            'id': 'folder',
+            'playlists': [
+              {
+                'ytid': 'shared-playlist',
+                'source': 'user-created',
+                'list': [
+                  {'ytid': 'folder-song'},
+                ],
+              },
+            ],
+          },
+        ],
+        'likedPlaylists': [
+          {
+            'ytid': 'imported-playlist',
+            'downloadedAt': 456,
+            'isOffline': true,
+            'list': [
+              {'ytid': 'new', 'audioPath': '/other/device'},
+              {'ytid': 'new'},
+            ],
+          },
+        ],
+        'searchHistory': ['not imported'],
+      });
+      await source.flush();
+      FilePickerPlatform.instance = FakePicker([
+        MemoryFile('user.hive', await File(source.path!).readAsBytes()),
+      ]);
+    });
+    final context = await contextFor(tester);
+    var changed = false;
+    for (var i = 0; i < 2; i++) {
+      final result = await tester.runAsync(
+        () => restoreData(
+          context,
+          mode: BackupRestoreMode.merge,
+          onStorageChanged: (value) => changed = value,
+        ),
+      );
+      expect(result!.success, isTrue, reason: result.message);
+    }
+    final user = Hive.box('user');
+    final liked = user.get('likedSongs') as List;
+    expect(liked.map((song) => song['ytid']), ['shared', 'new']);
+    expect(liked.first['title'], 'Local');
+    expect(liked.first['audioPath'], '/local/audio');
+    expect(liked.first['hasLocalArtwork'], isTrue);
+    expect(liked.last.containsKey('audioPath'), isFalse);
+    expect(liked.last.containsKey('hasLocalArtwork'), isFalse);
+    final likedPlaylists = user.get('likedPlaylists') as List;
+    expect(likedPlaylists.first['downloadedAt'], 123);
+    expect(likedPlaylists.first['isOffline'], isTrue);
+    expect(likedPlaylists.last.containsKey('downloadedAt'), isFalse);
+    expect(likedPlaylists.last.containsKey('isOffline'), isFalse);
+    expect(likedPlaylists.last['list'], [
+      {'ytid': 'new'},
+    ]);
+    final playlists = user.get('customPlaylists') as List;
+    expect(playlists.map((playlist) => playlist['ytid']), [
+      'shared-playlist',
+      'different-playlist',
+    ]);
+    expect((playlists.first['list'] as List).map((song) => song['ytid']), [
+      'local',
+      'local',
+      'new',
+      'folder-song',
+    ]);
+    expect((playlists.last['list'] as List).length, 1);
+    expect(user.get('searchHistory'), ['keep']);
+    expect(Hive.box('settings').get('theme'), 'local');
+    expect(Hive.box('userNoBackup').get('localSyncBaselineV2'), {
+      'likedSongs': ['baseline'],
+    });
+    expect(changed, isFalse);
+  });
+
+  testWidgets('merge rejects corrupt backups without changing the library', (
+    tester,
+  ) async {
+    FilePickerPlatform.instance = FakePicker([
+      MemoryFile('user.hive', Uint8List.fromList([1, 2, 3])),
+    ]);
+    final context = await contextFor(tester);
+    final result = await tester.runAsync(
+      () => restoreData(context, mode: BackupRestoreMode.merge),
+    );
+    expect(result!.success, isFalse);
+    expect(Hive.box('user').get('likedSongs'), ['original']);
+  });
+
+  testWidgets('failed merge rolls back library writes', (tester) async {
+    await tester.runAsync(() async {
+      await Hive.box('user').put('likedSongs', [
+        {'ytid': 'local'},
+      ]);
+      final source = await Hive.openBox('sourceuser');
+      await source.put('likedSongs', [
+        {'ytid': 'backup'},
+      ]);
+      await source.flush();
+      FilePickerPlatform.instance = FakePicker([
+        MemoryFile('user.hive', await File(source.path!).readAsBytes()),
+      ]);
+    });
+
+    LibraryMergeService.fault = (stage) async {
+      if (stage == 'backupWritten') throw StateError('injected failure');
+    };
+    final context = await contextFor(tester);
+    final result = await tester.runAsync(
+      () => restoreData(context, mode: BackupRestoreMode.merge),
+    );
+    expect(result!.success, isFalse);
+    expect(Hive.box('user').get('likedSongs'), [
+      {'ytid': 'local'},
+    ]);
+    expect(
+      Hive.box('userNoBackup').containsKey('localSyncPendingMergeV2'),
+      isFalse,
+    );
+  });
+  test('a concurrent edit matching the intended merge is not rolled back', () async {
+    final user = Hive.box('user');
+    await user.put('likedSongs', [
+      {'ytid': 'local'},
+    ]);
+    LibraryMergeService.fault = (stage) async {
+      if (stage == 'backupPrepared') {
+        await user.put('likedSongs', [
+          {'ytid': 'local'},
+          {'ytid': 'backup'},
+        ]);
+      }
+    };
+    await expectLater(
+      LibraryMergeService.mergeBackup({
+        'likedSongs': [
+          {'ytid': 'backup'},
+        ],
+      }),
+      throwsStateError,
+    );
+    expect(user.get('likedSongs'), [
+      {'ytid': 'local'},
+      {'ytid': 'backup'},
+    ]);
+    expect(
+      Hive.box('userNoBackup').containsKey('localSyncPendingMergeV2'),
+      isFalse,
+    );
+  });
+
+  for (final entry in {
+    'customPlaylists': {'title': 'Missing ID', 'list': []},
+    'likedPlaylists': {'title': 'Missing ID'},
+    'playlistFolders': {'name': 'Missing ID', 'playlists': []},
+  }.entries) {
+    test('merge rejects ${entry.key} without IDs without writing', () async {
+      final user = Hive.box('user');
+      await expectLater(
+        LibraryMergeService.mergeBackup({
+          'likedSongs': [
+            {'ytid': 'backup'},
+          ],
+          entry.key: [entry.value],
+        }),
+        throwsFormatException,
+      );
+      expect(user.get('likedSongs'), ['original']);
+    });
+  }
   for (final failRollback in [false, true]) {
     testWidgets(
       'a failed restore reports whether rollback failed: $failRollback',
