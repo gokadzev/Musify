@@ -34,6 +34,7 @@ import 'package:hive_ce/src/hive_impl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
+import 'package:musify/services/local_sync/restore_guard.dart';
 
 // Cache durations for different types of data
 const Duration songCacheDuration = Duration(hours: 1, minutes: 30);
@@ -348,6 +349,7 @@ Future<({String message, bool success})> restoreData(
 
   final restoredBoxes = <String>[];
   var replacementStarted = false;
+  var restoreMarkerWasPending = false;
   final settings = Hive.box('settings');
   final localSyncSettings = {
     for (final key in _localSyncSettings)
@@ -372,6 +374,11 @@ Future<({String message, bool success})> restoreData(
       }
     }
 
+    // Persistent before the first swap: a crash after this point leaves the
+    // marker for startup to reconcile, instead of a restored library being
+    // synced against the old baseline as deletions. If writing it fails,
+    // the restore aborts here, before anything was replaced.
+    restoreMarkerWasPending = await markStorageRestorePending();
     for (final boxName in boxNames) {
       replacementStarted = true;
       onStorageChanged?.call(true);
@@ -381,6 +388,8 @@ Future<({String message, bool success})> restoreData(
       logger.log('Restored $boxName');
     }
 
+    // The marker stays until the caller resumes sync and forgets the
+    // baseline; a crash before that is reconciled at startup.
     return (message: '${context.l10n!.restoredSuccess}!', success: true);
   } catch (e, stackTrace) {
     logger.log('Restore error', error: e, stackTrace: stackTrace);
@@ -419,6 +428,21 @@ Future<({String message, bool success})> restoreData(
         }
       }
       onStorageChanged?.call(!unchanged);
+      // Rolled back to the exact original files: the baseline still
+      // describes the library, so this attempt's marker can go. A marker
+      // that was already pending, or a library that did change, stays for
+      // the resume/startup reconciliation that forgets the baseline.
+      if (unchanged && !restoreMarkerWasPending) {
+        try {
+          await clearStorageRestorePending();
+        } catch (clearError, clearStackTrace) {
+          logger.log(
+            'Failed to clear the restore marker after rollback',
+            error: clearError,
+            stackTrace: clearStackTrace,
+          );
+        }
+      }
     }
     return (message: '${context.l10n!.restoreError}: $e', success: false);
   } finally {
