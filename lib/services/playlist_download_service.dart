@@ -192,9 +192,13 @@ class OfflinePlaylistService {
 
       final songsList = playlist['list'] as List<dynamic>;
 
-      // Only add to offline playlists if not cancelled and most songs succeeded
       if (!progressNotifier.value.isCancelled &&
-          progressNotifier.value.completed > progressNotifier.value.failed) {
+          progressNotifier.value.failed == 0 &&
+          progressNotifier.value.completed == progressNotifier.value.total &&
+          songsList.length == progressNotifier.value.total &&
+          songsList.every(
+            (song) => song is Map && isSongAlreadyOffline(song['ytid']),
+          )) {
         // Create an offline version of the playlist
         final offlinePlaylist = {
           ...playlist,
@@ -274,7 +278,9 @@ class OfflinePlaylistService {
         if (context.mounted) {
           showToast(
             context,
-            '${context.l10n!.downloadFailed}: ${progressNotifier.value.failed}/${songsList.length}',
+            progressNotifier.value.failed == 0
+                ? context.l10n!.downloadFailed
+                : '${context.l10n!.downloadFailed}: ${progressNotifier.value.failed}/${songsList.length}',
           );
         }
       }

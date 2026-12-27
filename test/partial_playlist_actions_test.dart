@@ -9,6 +9,11 @@ import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/widgets/playlist_page/add_to_playlist_button.dart';
 import 'package:musify/widgets/playlist_page/download_button.dart';
 
+class _UnmountedContext extends Fake implements BuildContext {
+  @override
+  bool get mounted => false;
+}
+
 void main() {
   late Directory directory;
   setUpAll(() async {
@@ -99,5 +104,107 @@ void main() {
     offlinePlaylistService.checkAndAutoMarkOffline(partial);
     expect(offlinePlaylistService.isPlaylistDownloaded('playlist'), isFalse);
     userOfflineSongs.value = [];
+  });
+
+  test('a failed song does not mark the playlist offline', () async {
+    userOfflineSongs.value = [
+      {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
+      {'ytid': 'second', 'audioPath': '/second', 'artworkPath': '/second.jpg'},
+    ];
+    addTearDown(() {
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    await offlinePlaylistService.downloadPlaylist(_UnmountedContext(), {
+      'ytid': 'failed-download',
+      'list': [
+        <String, dynamic>{'ytid': 'first'},
+        <String, dynamic>{'ytid': 'second'},
+        <String, dynamic>{},
+      ],
+    });
+
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('failed-download'),
+      isFalse,
+    );
+    expect(userOfflineSongs.value.map((song) => song['ytid']), [
+      'first',
+      'second',
+    ]);
+  });
+
+  test('a playlist is marked offline when all songs succeed', () async {
+    userOfflineSongs.value = [
+      {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
+      {'ytid': 'second', 'audioPath': '/second', 'artworkPath': '/second.jpg'},
+    ];
+    addTearDown(() {
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    await offlinePlaylistService.downloadPlaylist(_UnmountedContext(), {
+      'ytid': 'complete-download',
+      'list': [
+        <String, dynamic>{'ytid': 'first'},
+        <String, dynamic>{'ytid': 'second'},
+      ],
+    });
+
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('complete-download'),
+      isTrue,
+    );
+    expect(
+      offlinePlaylistService.isPlaylistDownloading('complete-download'),
+      isFalse,
+    );
+    await Future<void>.delayed(Duration.zero);
+    final stored = Hive.box('userNoBackup').get('offlinePlaylists') as List;
+    expect(
+      stored.any((playlist) => playlist['ytid'] == 'complete-download'),
+      isTrue,
+    );
+  });
+
+  test('a playlist changed during download is not marked offline', () async {
+    userOfflineSongs.value = [
+      {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
+      {'ytid': 'second', 'audioPath': '/second', 'artworkPath': '/second.jpg'},
+    ];
+    final songs = <Map<String, dynamic>>[
+      {'ytid': 'first'},
+      {'ytid': 'second'},
+    ];
+    final progress = offlinePlaylistService.getProgressNotifier(
+      'changed-download',
+    );
+    var changed = false;
+    void changePlaylist() {
+      if (!changed && progress.value.completed == 1) {
+        changed = true;
+        songs[1] = {'ytid': 'not-downloaded'};
+      }
+    }
+
+    progress.addListener(changePlaylist);
+    addTearDown(() {
+      progress.removeListener(changePlaylist);
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    await offlinePlaylistService.downloadPlaylist(_UnmountedContext(), {
+      'ytid': 'changed-download',
+      'list': songs,
+    });
+
+    expect(changed, isTrue);
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('changed-download'),
+      isFalse,
+    );
   });
 }
