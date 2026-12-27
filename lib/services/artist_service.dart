@@ -195,14 +195,31 @@ Future<Map<String, dynamic>?> getArtistProfile(
         'cache',
         _artistChannelCacheKey(lookup),
       );
-      final profile = await _artistPageOf(
-        knownChannel?.toString() ?? lookup,
-        forceRefresh: forceRefresh,
-        cacheResult: cacheResult,
-        preferredName: preferredName,
-        preferredImage: preferredImage,
-      );
-      if (profile != null) return profile;
+      try {
+        final profile = await _artistPageOf(
+          knownChannel?.toString() ?? lookup,
+          forceRefresh: forceRefresh,
+          cacheResult: cacheResult,
+          preferredName: preferredName,
+          preferredImage: preferredImage,
+        );
+        if (profile != null) return profile;
+      } on YoutubeExplodeException catch (e, stackTrace) {
+        // A refused browse used to parse as an empty page and fall
+        // through to the name search below; now that it throws, the
+        // fall-through has to be said out loud.
+        logger.log(
+          'Artist channel browse failed for $lookup; trying by name',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      } on TimeoutException catch (e, stackTrace) {
+        logger.log(
+          'Artist channel browse timed out for $lookup; trying by name',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
     }
 
     final artist = await resolveArtist(

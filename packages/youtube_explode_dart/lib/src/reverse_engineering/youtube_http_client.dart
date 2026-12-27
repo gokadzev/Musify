@@ -42,9 +42,10 @@ class YoutubeHttpClient extends http.BaseClient {
   void _validateResponse(http.BaseResponse response, int statusCode) {
     if (_closed) return;
 
-    final request = response.request!;
+    final request = response.request;
 
-    if (request.url.host.endsWith('.google.com') &&
+    if (request != null &&
+        request.url.host.endsWith('.google.com') &&
         request.url.path.startsWith('/sorry/')) {
       throw RequestLimitExceededException.httpRequest(response);
     }
@@ -292,8 +293,14 @@ class YoutubeHttpClient extends http.BaseClient {
     String action,
     String token, {
     Map<String, String>? headers,
+    bool validate = false,
   }) async =>
-      sendPost(action, {'continuation': token}, headers: headers);
+      sendPost(
+        action,
+        {'continuation': token},
+        headers: headers,
+        validate: validate,
+      );
 
   /// Sends a call to the youtube api endpoint.
   ///
@@ -338,7 +345,23 @@ class YoutubeHttpClient extends http.BaseClient {
       //final now = DateTime.now();
       //_log(raw.body,
       //    '${now.minute}.${now.second}.${now.millisecond}-$action-POST');
-      return json.decode(raw.body);
+      final decoded = json.decode(raw.body);
+      if (validate && decoded is Map<String, dynamic>) {
+        // An error payload can arrive with a 200 status; it is not a result.
+        final error = decoded['error'];
+        final code = error is Map ? error['code'] : null;
+        if (code is int && code >= 400) {
+          final message = error['message']?.toString() ?? 'HTTP $code';
+          if (code == 429) {
+            throw RequestLimitExceededException(message);
+          }
+          if (code >= 500) {
+            throw TransientFailureException(message);
+          }
+          throw FatalFailureException(message, code);
+        }
+      }
+      return decoded;
     });
   }
 
