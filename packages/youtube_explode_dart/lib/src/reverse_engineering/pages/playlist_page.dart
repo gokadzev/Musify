@@ -156,10 +156,12 @@ class _InitialData extends InitialData {
     final params =
         root.getJson<List<dynamic>>('responseContext/serviceTrackingParams');
     final gfeedback = params
-        ?.firstWhereOrNull((e) => e['service'] == 'GFEEDBACK') as JsonMap?;
+        ?.whereType<JsonMap>()
+        .firstWhereOrNull((e) => e['service'] == 'GFEEDBACK');
     final paramList = gfeedback?.getJson<List<dynamic>>('params');
-    return (paramList?.firstWhereOrNull((e) => e['key'] == 'browse_id')
-            as JsonMap?)
+    return (paramList
+            ?.whereType<JsonMap>()
+            .firstWhereOrNull((e) => e['key'] == 'browse_id'))
         ?.getT<String>('value');
   }
 
@@ -174,31 +176,35 @@ class _InitialData extends InitialData {
 
   late final String? author = (root
           .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-          ?.elementAtSafe(1) as JsonMap?)
+          ?.whereType<JsonMap>()
+          .elementAtSafe(1))
       ?.getJson<List<dynamic>>(
         'playlistSidebarSecondaryInfoRenderer/videoOwner/videoOwnerRenderer/title/runs',
       )
-      ?.cast<Map<dynamic, dynamic>>()
+      ?.whereType<Map<dynamic, dynamic>>()
+      .toList()
       .parseRuns();
 
   late final int? viewCount = ((root
               .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-              ?.firstOrNull as JsonMap?)
+              ?.whereType<JsonMap>()
+              .firstOrNull)
           ?.getJson<List<dynamic>>('playlistSidebarPrimaryInfoRenderer/stats')
-          ?.elementAtSafe(1) as JsonMap?)
+          ?.whereType<JsonMap>()
+          .elementAtSafe(1))
       ?.getJson<String>('simpleText')
       .parseInt();
 
   late final int? videoCount = () {
     final stats = (root
-                .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
-                ?.firstWhereOrNull(
-                    (e) => e['playlistSidebarPrimaryInfoRenderer'] != null)
-            as JsonMap?)
+            .getJson<List<dynamic>>('sidebar/playlistSidebarRenderer/items')
+            ?.whereType<JsonMap>()
+            .firstWhereOrNull(
+                (e) => e['playlistSidebarPrimaryInfoRenderer'] != null))
         ?.getJson<List<dynamic>>('playlistSidebarPrimaryInfoRenderer/stats');
     if (stats == null) return null;
 
-    for (final stat in stats.cast<JsonMap>()) {
+    for (final stat in stats.whereType<JsonMap>()) {
       final text = stat.getJson<String>('runs/0/text');
       final suffix = stat.getJson<String>('runs/1/text');
       if (text != null && suffix != null && suffix.contains('video')) {
@@ -206,10 +212,8 @@ class _InitialData extends InitialData {
       }
     }
     // Fallback: use the first stat if none was labelled "video".
-    final first = stats.firstOrNull;
-    return first is Map
-        ? (first as JsonMap).getJson<String>('runs/0/text').parseInt()
-        : null;
+    final first = stats.whereType<JsonMap>().firstOrNull;
+    return first?.getJson<String>('runs/0/text').parseInt();
   }();
 
   String? get continuationToken {
