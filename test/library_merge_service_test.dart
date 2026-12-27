@@ -92,6 +92,31 @@ void main() {
     );
   });
 
+  test('sync applies distinct metadata for duplicate playlist songs', () async {
+    final remote = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Second')],
+        },
+      ],
+    });
+    await LibraryMergeService.mergeLibrary(
+      payload(remote, categories: {SyncCategory.playlists}),
+      categories: {SyncCategory.playlists},
+    );
+    final playlists = Hive.box('user').get('customPlaylists') as List;
+    final tracks = playlists.single['list'] as List;
+    expect(tracks.map((track) => track['title']), ['First', 'Second']);
+
+    final exported = await LibraryMergeService.exportLibrary(
+      categories: {SyncCategory.playlists},
+    );
+    final restored = SyncDocument.fromMap(exported['document']).materialize();
+    final restoredTracks = restored['customPlaylists'][0]['list'] as List;
+    expect(restoredTracks.map((track) => track['title']), ['First', 'Second']);
+  });
+
   test('a restore that changed nothing keeps the sync baseline', () async {
     await Hive.box('user').put('likedSongs', [song('a')]);
     await LibraryMergeService.exportLibrary();

@@ -96,6 +96,140 @@ void main() {
     }
   });
 
+  test('duplicate playlist entries retain their own metadata and maps', () {
+    final first = {
+      ...song('a', 'First'),
+      'details': {'label': 'one'},
+      'audioPath': '/private/first',
+    };
+    final second = {
+      ...song('a', 'Second'),
+      'details': {'label': 'two'},
+      'audioPath': '/private/second',
+    };
+    final original = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [first, song('b'), second],
+        },
+      ],
+    });
+    final restored = copyDocument(original);
+    final tracks = restored.materialize()['customPlaylists'][0]['list'] as List;
+
+    expect(tracks.map((track) => track['title']), ['First', 'b', 'Second']);
+    expect(tracks[0]['details'], {'label': 'one'});
+    expect(tracks[2]['details'], {'label': 'two'});
+    expect(tracks[0].containsKey('audioPath'), isFalse);
+    expect(tracks[2].containsKey('audioPath'), isFalse);
+    expect(identical(tracks[0], tracks[2]), isFalse);
+    tracks[0]['details']['label'] = 'changed';
+    expect(tracks[2]['details']['label'], 'two');
+    final again = restored.materialize()['customPlaylists'][0]['list'] as List;
+    expect(again[0]['details']['label'], 'one');
+  });
+
+  test('editing and removing one duplicate syncs its own metadata', () {
+    final a = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Second')],
+        },
+      ],
+    });
+    final b = copyDocument(a);
+    final base = a.materialize();
+    a.capture({
+      ...base,
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'Edited'), song('a', 'Second')],
+        },
+      ],
+    }, base, 'a');
+    b.join(copyDocument(a));
+    var tracks = b.materialize()['customPlaylists'][0]['list'] as List;
+    expect(tracks.map((track) => track['title']), ['Edited', 'Second']);
+
+    final nextBase = b.materialize();
+    b.capture({
+      ...nextBase,
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'Second')],
+        },
+      ],
+    }, nextBase, 'b');
+    a.join(copyDocument(b));
+    tracks = a.materialize()['customPlaylists'][0]['list'] as List;
+    expect(tracks.map((track) => track['title']), ['Second']);
+  });
+
+  test('legacy duplicate records remain readable without shared maps', () {
+    final doc = document({
+      'customPlaylists': [
+        playlist('mix', ['a', 'a']),
+      ],
+    });
+    final records = doc.toMap()['records'] as Map;
+    for (final cell in records.values) {
+      (cell as Map).remove('occurrences');
+    }
+    final restored = SyncDocument.fromMap({
+      ...doc.toMap(),
+      'records': records,
+    });
+    final tracks = restored.materialize()['customPlaylists'][0]['list'] as List;
+    expect(tracks.map((track) => track['ytid']), ['a', 'a']);
+    expect(identical(tracks[0], tracks[1]), isFalse);
+    tracks[0]['title'] = 'Changed';
+    expect(tracks[1]['title'], 'a');
+  });
+
+  test('upgrades unchanged legacy records from the local playlist', () {
+    final library = {
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Second')],
+        },
+      ],
+    };
+    final doc = document(library);
+    final records = doc.toMap()['records'] as Map;
+    for (final cell in records.values) {
+      (cell as Map).remove('occurrences');
+    }
+    final legacy = SyncDocument.fromMap({...doc.toMap(), 'records': records});
+    expect(legacy.capture(library, library, 'device'), isTrue);
+    final tracks = copyDocument(legacy).materialize()['customPlaylists'][0]
+            ['list']
+        as List;
+    expect(tracks.map((track) => track['title']), ['First', 'Second']);
+    expect(legacy.capture(library, library, 'device'), isFalse);
+  });
+
+  test('rejects duplicate metadata with a mismatched song id', () {
+    final doc = document({
+      'customPlaylists': [
+        playlist('mix', ['a', 'a']),
+      ],
+    });
+    final records = doc.toMap()['records'] as Map;
+    final cell = records.values.firstWhere(
+      (cell) => (cell as Map)['occurrences'] != null,
+    ) as Map;
+    (cell['occurrences'] as List)[0]['ytid'] = 'other';
+    expect(
+      () => SyncDocument.fromMap({...doc.toMap(), 'records': records}),
+      throwsFormatException,
+    );
+  });
+
   test('same-name playlists keep their identities and valid pins', () {
     final a = document({
       'customPlaylists': [
