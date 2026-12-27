@@ -1,11 +1,56 @@
+import 'dart:io';
+import 'dart:ui' show Locale;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:musify/extensions/l10n.dart';
+import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/io_service.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:rxdart/rxdart.dart';
+
+/// The cover of [artUri] as Android Auto can open it. The car runs in its
+/// own process and cannot read a `file://` path in the app's private storage,
+/// so a downloaded song's cover goes through the app's ArtworkProvider
+/// (authority `<package>.artwork`). Any other URI is returned as is.
+@visibleForTesting
+Uri? carArtUri(Uri? artUri, {required String? packageName}) {
+  if (artUri == null || artUri.scheme != 'file' || packageName == null) {
+    return artUri;
+  }
+  final segments = artUri.pathSegments;
+  if (segments.length < 2 ||
+      segments[segments.length - 2] != FilePaths.artworksDir) {
+    return artUri;
+  }
+  return Uri(
+    scheme: 'content',
+    host: '$packageName.artwork',
+    pathSegments: [segments.last],
+  );
+}
+
+/// The app's package name, which differs between the release, F-Droid and
+/// debug builds.
+final String? _packageName = () {
+  if (!Platform.isAndroid) return null;
+  try {
+    final name = File('/proc/self/cmdline')
+        .readAsStringSync()
+        .split('\x00')
+        .first
+        .split(':')
+        .first;
+    return name.isEmpty ? null : name;
+  } catch (_) {
+    return null;
+  }
+}();
 
 abstract interface class AndroidAutoHost {
   List<Map> get browserQueue;
@@ -82,12 +127,40 @@ class AndroidAutoBrowser {
     );
   }
 
-  String? _songToken(Map song, String containerId) => containerId == _rootQueue
-      ? _host.ensureBrowserQueueEntryId(song)
-      : songYtid(song);
+  String? _songToken(Map song, String containerId, {int occurrence = 1}) {
+    if (containerId == _rootQueue) {
+      return _host.ensureBrowserQueueEntryId(song);
+    }
+    final ytid = songYtid(song);
+    if (ytid == null) return null;
+    return occurrence == 1 ? ytid : '$ytid~$occurrence';
+  }
 
-  int _indexOfSongToken(List<Map> songs, String containerId, String token) =>
-      songs.indexWhere((song) => _songToken(song, containerId) == token);
+  int _indexOfSongToken(List<Map> songs, String containerId, String token) {
+    final occurrences = <String, int>{};
+    for (var index = 0; index < songs.length; index++) {
+      final song = songs[index];
+      final ytid = songYtid(song);
+      final occurrence = ytid == null
+          ? 1
+          : (occurrences.update(ytid, (count) => count + 1, ifAbsent: () => 1));
+      if (_songToken(song, containerId, occurrence: occurrence) == token) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  int _songOccurrenceAt(List<Map> songs, String containerId, int targetIndex) {
+    if (containerId == _rootQueue) return 1;
+    final targetYtid = songYtid(songs[targetIndex]);
+    if (targetYtid == null) return 1;
+    var occurrence = 0;
+    for (var index = 0; index <= targetIndex; index++) {
+      if (songYtid(songs[index]) == targetYtid) occurrence++;
+    }
+    return occurrence;
+  }
 
   String _playlistSource(Map playlist) =>
       playlist['source']?.toString() ?? 'user-created';
@@ -108,8 +181,10 @@ class AndroidAutoBrowser {
     bool? playable,
   }) {
     final artist = song['artist']?.toString().trim() ?? '';
-    return mapToMediaItem(song).copyWith(
+    final item = mapToMediaItem(song);
+    return item.copyWith(
       id: mediaId,
+      artUri: carArtUri(item.artUri, packageName: _packageName),
       playable: playable,
       displayTitle: song['title']?.toString(),
       displaySubtitle: artist.isEmpty ? 'Musify' : artist,
@@ -156,8 +231,12 @@ class AndroidAutoBrowser {
     },
   );
 
-  MediaItem? _browsableSong(Map song, String containerId) {
-    final token = _songToken(song, containerId);
+  MediaItem? _browsableSong(
+    Map song,
+    String containerId, {
+    int occurrence = 1,
+  }) {
+    final token = _songToken(song, containerId, occurrence: occurrence);
     if (token == null || token.isEmpty) return null;
 
     final normalised = _host.normaliseResumableSong(song);
@@ -172,8 +251,13 @@ class AndroidAutoBrowser {
 
   List<MediaItem> _browsableSongs(Iterable songs, String containerId) {
     final items = <MediaItem>[];
+    final occurrences = <String, int>{};
     for (final song in songs.whereType<Map>()) {
-      final item = _browsableSong(song, containerId);
+      final ytid = songYtid(song);
+      final occurrence = ytid == null
+          ? 1
+          : (occurrences.update(ytid, (count) => count + 1, ifAbsent: () => 1));
+      final item = _browsableSong(song, containerId, occurrence: occurrence);
       if (item != null) items.add(item);
     }
     return items;
@@ -188,22 +272,34 @@ class AndroidAutoBrowser {
     ),
   ];
 
+  /// The app's translations, from the navigator's context. Android Auto can
+  /// browse while the app's UI is not running, with no context to read: the
+  /// language picked in the app is used directly then, or English when
+  /// neither can be read.
+  AppLocalizations get _l10n {
+    try {
+      return NavigationManager.parentNavigatorKey.currentContext?.l10n ??
+          lookupAppLocalizations(languageSetting);
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
   String? _emptyCategoryMessage(String parentMediaId) {
+    final l10n = _l10n;
     switch (parentMediaId) {
       case _rootQueue:
-        return 'Nothing in the queue yet';
+        return l10n.noSongsInQueue;
       case _rootLiked:
-        return 'No liked songs yet';
       case _rootOffline:
-        return 'Nothing downloaded yet';
       case _rootRecent:
-        return 'Nothing played yet';
+        return l10n.nothingHereYet;
       case _rootPlaylists:
-        return 'No playlists yet';
+        return l10n.noPlaylistsAdded;
     }
     return _parsePlaylistMediaId(parentMediaId) == null
         ? null
-        : 'This playlist is empty';
+        : l10n.playlistEmpty;
   }
 
   MediaItem _playlistMediaItem(Map playlist, String id) {
@@ -300,16 +396,17 @@ class AndroidAutoBrowser {
     }
 
     if (parentMediaId == AudioService.browsableRootId) {
+      final l10n = _l10n;
       return [
-        _browsableCategory(_rootQueue, 'Now Playing Queue'),
-        _browsableCategory(_rootLiked, 'Liked Songs'),
+        _browsableCategory(_rootQueue, l10n.queue),
+        _browsableCategory(_rootLiked, l10n.likedSongs),
         _browsableCategory(
           _rootPlaylists,
-          'Playlists',
+          l10n.playlists,
           playableHint: AndroidContentStyle.gridItemHintValue,
         ),
-        _browsableCategory(_rootOffline, 'Downloaded'),
-        _browsableCategory(_rootRecent, 'Recently Played'),
+        _browsableCategory(_rootOffline, l10n.offlineSongs),
+        _browsableCategory(_rootRecent, l10n.recentlyPlayed),
       ];
     }
 
@@ -474,7 +571,13 @@ class AndroidAutoBrowser {
       if (parsed != null) {
         final songs = await _songsForContainer(parsed.container);
         final index = _indexOfSongToken(songs, parsed.container, parsed.token);
-        if (index >= 0) return _browsableSong(songs[index], parsed.container);
+        if (index >= 0) {
+          return _browsableSong(
+            songs[index],
+            parsed.container,
+            occurrence: _songOccurrenceAt(songs, parsed.container, index),
+          );
+        }
       }
 
       final song = _findSongByYtid(_ytidFromMediaId(mediaId));
