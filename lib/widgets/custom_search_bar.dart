@@ -27,8 +27,7 @@ import 'package:material_ui/material_ui.dart';
 bool get _supportsDesktopSearchKeys =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS);
+        defaultTargetPlatform == TargetPlatform.windows);
 
 class CustomSearchBar extends StatelessWidget {
   const CustomSearchBar({
@@ -130,9 +129,8 @@ class CustomSearchBar extends StatelessWidget {
                   if (hasText)
                     IconButton(
                       onPressed: _clear,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).clearButtonTooltip,
+                      tooltip: MaterialLocalizations.of(context)
+                          .clearButtonTooltip,
                       icon: Icon(
                         FluentIcons.dismiss_24_regular,
                         color: cs.onSurfaceVariant,

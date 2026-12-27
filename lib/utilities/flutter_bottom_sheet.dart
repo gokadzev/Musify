@@ -26,8 +26,7 @@ import 'package:material_ui/material_ui.dart';
 bool get _supportsDesktopSheetKeys =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS);
+        defaultTargetPlatform == TargetPlatform.windows);
 
 PersistentBottomSheetController? _currentBottomSheetController;
 

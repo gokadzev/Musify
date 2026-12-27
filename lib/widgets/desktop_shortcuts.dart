@@ -9,8 +9,7 @@ import 'package:musify/services/router_service.dart';
 bool get supportsDesktopShortcuts =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.macOS);
+        defaultTargetPlatform == TargetPlatform.windows);
 
 enum DesktopShortcut {
   playPause,

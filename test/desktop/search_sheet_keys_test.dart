@@ -7,7 +7,6 @@ import 'package:musify/widgets/custom_search_bar.dart';
 const desktopPlatforms = TargetPlatformVariant({
   TargetPlatform.linux,
   TargetPlatform.windows,
-  TargetPlatform.macOS,
 });
 
 void main() {
