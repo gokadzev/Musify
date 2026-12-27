@@ -7,6 +7,7 @@ import 'package:musify/widgets/custom_search_bar.dart';
 const desktopPlatforms = TargetPlatformVariant({
   TargetPlatform.linux,
   TargetPlatform.windows,
+  TargetPlatform.macOS,
 });
 
 void main() {
@@ -101,6 +102,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
   }, variant: desktopPlatforms);
+
+  testWidgets('opening a sheet preserves an autofocus input', (tester) async {
+    final inputFocus = FocusNode();
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showCustomBottomSheet(
+                context,
+                TextField(
+                  autofocus: true,
+                  controller: controller,
+                  focusNode: inputFocus,
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(inputFocus.hasPrimaryFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'Draft');
+    expect(controller.text, 'Draft');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    inputFocus.dispose();
+  }, variant: desktopPlatforms);
+
   testWidgets(
     'mobile keeps the original persistent sheet behavior',
     (tester) async {

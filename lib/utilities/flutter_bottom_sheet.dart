@@ -118,7 +118,9 @@ class _EscapeToCloseState extends State<_EscapeToClose> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
+      Future<void>.delayed(Duration.zero, () {
+        if (mounted && !_focusNode.hasFocus) _focusNode.requestFocus();
+      });
     });
   }
 
@@ -132,7 +134,6 @@ class _EscapeToCloseState extends State<_EscapeToClose> {
   Widget build(BuildContext context) {
     return Focus(
       focusNode: _focusNode,
-      autofocus: true,
       skipTraversal: true,
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
