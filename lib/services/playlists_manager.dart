@@ -1255,7 +1255,13 @@ Future<void> _loadSongsForPlaylist(Map playlist) async {
 // Best effort: a cache that cannot be written must not throw away the songs.
 Future<void> _cachePlaylistSongs(String playlistId, List songs) async {
   try {
-    await addOrUpdateData<List>('cache', 'playlistSongs$playlistId', songs);
+    final key = 'playlistSongs$playlistId';
+    if (songs.isEmpty) {
+      await deleteData('cache', key);
+      await deleteData('cache', '${key}_date');
+    } else {
+      await addOrUpdateData<List>('cache', key, songs);
+    }
   } catch (e, stackTrace) {
     logger.log(
       'Could not cache songs for playlist $playlistId',
@@ -1280,9 +1286,9 @@ Future<({List songs, bool isPartial})> _getSongsFromPlaylist(
   dynamic playlistId, {
   String? playlistImage,
 }) async {
-  // A cached empty list is a playlist that really is empty; it stands.
+  // An empty result can also mean all returned rows were unreadable.
   final cached = await getData('cache', 'playlistSongs$playlistId');
-  if (cached is List) {
+  if (cached is List && cached.isNotEmpty) {
     _partialPlaylistSongIds.remove(playlistId.toString());
     return (songs: cached, isPartial: false);
   }
