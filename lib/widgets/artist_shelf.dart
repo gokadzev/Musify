@@ -21,6 +21,7 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/extensions/l10n.dart';
 import 'package:musify/widgets/playlist_cube.dart';
 import 'package:musify/widgets/section_header.dart';
 
@@ -36,6 +37,7 @@ class ArtistShelf extends StatelessWidget {
     this.subtitleOf,
     this.cubeIcon = FluentIcons.cd_16_regular,
     this.circular = false,
+    this.showAll = false,
   });
 
   final String title;
@@ -45,6 +47,7 @@ class ArtistShelf extends StatelessWidget {
   final String Function(Map<String, dynamic> item)? subtitleOf;
   final IconData cubeIcon;
   final bool circular;
+  final bool showAll;
 
   static const _titleFontSize = 14.0;
   static const _subtitleFontSize = 12.0;
@@ -61,7 +64,16 @@ class ArtistShelf extends StatelessWidget {
 
     return Column(
       children: [
-        SectionHeader(title: title, icon: icon),
+        SectionHeader(
+          title: title,
+          icon: icon,
+          actionButton: showAll
+              ? TextButton(
+                  onPressed: () => _showAllItems(context),
+                  child: Text(context.l10n!.seeAll),
+                )
+              : null,
+        ),
         SizedBox(
           // A horizontal list has to be given a height, and the labels below
           // the artwork are as tall as the text scale makes them.
@@ -76,6 +88,46 @@ class ArtistShelf extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _showAllItems(BuildContext context) async {
+    final selected = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 520,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.65,
+          child: ListView.builder(
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final subtitle = subtitleOf?.call(item);
+              return ListTile(
+                leading: PlaylistCube(
+                  item,
+                  size: 56,
+                  cubeIcon: cubeIcon,
+                  showTypeLabel: false,
+                ),
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: subtitle == null || subtitle.isEmpty
+                    ? null
+                    : Text(subtitle),
+                onTap: () => Navigator.pop(dialogContext, item),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(MaterialLocalizations.of(dialogContext).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
+    if (selected != null && context.mounted) onTap(selected);
   }
 
   double _labelsHeight(BuildContext context) {

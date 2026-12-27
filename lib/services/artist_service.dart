@@ -140,7 +140,8 @@ Future<Map<String, dynamic>?> resolveArtist(
         stackTrace: stackTrace,
       );
     }
-  } else if (normalizedLookup != normalizedSourceSongId) {
+  } else if (normalizedLookup != normalizedSourceSongId &&
+      !isPlaceholderChannelId(normalizedLookup)) {
     addAliases(normalizedLookup);
   }
 
@@ -148,7 +149,10 @@ Future<Map<String, dynamic>?> resolveArtist(
     terms,
     trustedLookupId: normalizedLookup,
     preferredImage: preferredImage,
-    allowFirstResultForTrustedSeed: preferredVerified && displayName != null,
+    allowFirstResultForTrustedSeed:
+        preferredVerified &&
+        displayName != null &&
+        !isPlaceholderChannelId(normalizedLookup),
   );
 
   if (artist == null) {
@@ -174,7 +178,12 @@ Future<Map<String, dynamic>?> getArtistProfile(
   bool preferredVerified = false,
 }) async {
   try {
-    final lookup = artistId.trim();
+    // A placeholder id names no channel, so fall back to the artist name.
+    final trimmed = artistId.trim();
+    final name = preferredName?.trim() ?? '';
+    final lookup = isPlaceholderChannelId(trimmed) && name.isNotEmpty
+        ? name
+        : trimmed;
     final isChannelLookup = _isChannelId(lookup);
 
     // A channel id is read straight away: one browse answers both who the
@@ -202,7 +211,7 @@ Future<Map<String, dynamic>?> getArtistProfile(
       preferredImage: preferredImage,
       sourceSongId: sourceSongId,
       sourceVideoAuthor: sourceVideoAuthor,
-      preferredVerified: preferredVerified,
+      preferredVerified: preferredVerified && !isPlaceholderChannelId(trimmed),
     );
 
     if (artist == null) {
@@ -451,10 +460,13 @@ Future<Map<String, dynamic>?> _getArtistCatalogFromProfile(
     }
 
     final artistPlaylist = artistPlaylistData(artist, songs: catalog.songs);
-    // A refresh may immediately read this key to update another view. Finish
-    // the local write before exposing the new catalog so stale data cannot win
-    // that race.
-    await addOrUpdateData<Map>('cache', cacheKey, artistPlaylist);
+    // Don't cache a partial catalog; it would stand in for the whole one.
+    if (catalog.isComplete) {
+      // A refresh may immediately read this key to update another view. Finish
+      // the local write before exposing the new catalog so stale data cannot
+      // win that race.
+      await addOrUpdateData<Map>('cache', cacheKey, artistPlaylist);
+    }
     return artistPlaylist;
   } catch (e, stackTrace) {
     logger.log(
@@ -683,20 +695,13 @@ String _upgradeArtistThumbnailResolution(String thumbnail) {
 String normalizeArtistDisplayTitle(String value) =>
     _cleanArtistSearchTerm(value).replaceAll(RegExp(r'\s+'), ' ').trim();
 
-bool looksUnofficialArtistName(String name) {
-  final lowerName = name.toLowerCase();
-  return lowerName.contains('cover') ||
-      lowerName.contains('lyrics') ||
-      lowerName.contains('lyric') ||
-      lowerName.contains('reaction') ||
-      lowerName.contains('fan') ||
-      lowerName.contains('tribute') ||
-      lowerName.contains('karaoke') ||
-      lowerName.contains('parody') ||
-      lowerName.contains('nightcore') ||
-      lowerName.contains('sped up') ||
-      lowerName.contains('slowed');
-}
+final _unofficialArtistName = RegExp(
+  r'\b(?:covers?|lyrics?|reactions?|fans?|tributes?|karaoke|parody|nightcore|sped up|slowed)\b',
+);
+
+/// Whole words only: "Fancy" and "Recovery" are artists, "Queen Fans" is not.
+bool looksUnofficialArtistName(String name) =>
+    _unofficialArtistName.hasMatch(name.toLowerCase());
 
 List<Map<String, dynamic>> dedupeArtistCatalogSongs(
   List<Map<String, dynamic>> songs,
@@ -997,4 +1002,5 @@ String _canonicalArtistName(String value) {
   return lower.replaceAll(ArtistPatterns.multipleSpaces, '');
 }
 
-bool _isChannelId(String value) => ChannelId.validateChannelId(value);
+bool _isChannelId(String value) =>
+    !isPlaceholderChannelId(value) && ChannelId.validateChannelId(value);

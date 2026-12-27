@@ -168,7 +168,7 @@ void reloadSettingsFromStorage() {
   );
   playNextSongAutomatically.value = settings.get(
     'playNextSongAutomatically',
-    defaultValue: false,
+    defaultValue: true,
   );
   useSystemColor.value = settings.get('useSystemColor', defaultValue: true);
   usePureBlackColor.value = settings.get(

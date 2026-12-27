@@ -133,5 +133,11 @@
 
         <meta-data android:name="com.google.android.gms.car.application"
         android:resource="@xml/automotive_app_desc"/>
+
+        <!-- Artwork of downloaded songs for Android Auto, read-only -->
+        <provider
+            android:name=".ArtworkProvider"
+            android:authorities="${applicationId}.artwork"
+            android:exported="true" />
     </application>
 </manifest>
