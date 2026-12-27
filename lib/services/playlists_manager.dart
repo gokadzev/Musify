@@ -363,17 +363,21 @@ String addSongsInCustomPlaylist(
   }
 }
 
+/// Removes from the stored playlist, keeping tracks added since the copy.
 bool removeSongFromPlaylist(
   Map playlist,
   Map songToRemove, {
   int? removeOneAtIndex,
 }) {
   try {
-    if (playlist['list'] == null) return false;
+    final current = _currentPlaylist(playlist);
+    if (current == null || current['list'] == null) return false;
 
-    final playlistSongs = List<dynamic>.from(playlist['list']);
+    final playlistSongs = List<dynamic>.from(current['list']);
     if (removeOneAtIndex != null) {
-      if (removeOneAtIndex < 0 || removeOneAtIndex >= playlistSongs.length) {
+      if (removeOneAtIndex < 0 ||
+          removeOneAtIndex >= playlistSongs.length ||
+          playlistSongs[removeOneAtIndex]['ytid'] != songToRemove['ytid']) {
         return false;
       }
       playlistSongs.removeAt(removeOneAtIndex);
@@ -383,86 +387,7 @@ bool removeSongFromPlaylist(
       if (playlistSongs.length == initialLength) return false;
     }
 
-    playlist['list'] = playlistSongs;
-
-    try {
-      if (playlist['source'] == 'user-created') {
-        final playlistId = playlist['ytid']?.toString();
-        final storedPlaylist = playlistId == null
-            ? null
-            : _findCustomPlaylist(playlistId)?.playlist;
-        storedPlaylist?['list'] = playlistSongs;
-        final isInFolder =
-            playlistId != null &&
-            userPlaylistFolders.value.any((folder) {
-              final folderPlaylists =
-                  folder['playlists'] as List<dynamic>? ?? [];
-              return folderPlaylists.any(
-                (p) => p['ytid']?.toString() == playlistId,
-              );
-            });
-
-        if (isInFolder) {
-          userPlaylistFolders.value = List<Map>.from(userPlaylistFolders.value);
-          unawaited(
-            addOrUpdateData<List>(
-              'user',
-              'playlistFolders',
-              userPlaylistFolders.value,
-            ),
-          );
-        } else {
-          userCustomPlaylists.value = List<Map>.from(userCustomPlaylists.value);
-          unawaited(
-            addOrUpdateData<List>(
-              'user',
-              'customPlaylists',
-              userCustomPlaylists.value,
-            ),
-          );
-        }
-      } else {
-        final playlistId = playlist['ytid']?.toString();
-
-        final likedIndex = userLikedPlaylists.value.indexWhere(
-          (p) => p['ytid']?.toString() == playlistId,
-        );
-        if (likedIndex != -1) {
-          final updatedLiked = List<Map>.from(userLikedPlaylists.value);
-          updatedLiked[likedIndex] = {
-            ...updatedLiked[likedIndex],
-            'list': playlistSongs,
-          };
-          userLikedPlaylists.value = updatedLiked;
-          unawaited(
-            addOrUpdateData<List>(
-              'user',
-              'likedPlaylists',
-              userLikedPlaylists.value,
-            ),
-          );
-        }
-
-        if (playlistId != null && playlistId.isNotEmpty) {
-          unawaited(
-            addOrUpdateData<List>(
-              'cache',
-              'playlistSongs$playlistId',
-              playlistSongs,
-            ),
-          );
-        }
-      }
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error saving playlist changes',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return false;
-    }
-
-    return true;
+    return _storePlaylistSongs(playlist, playlistSongs);
   } catch (e, stackTrace) {
     logger.log(
       'Error while removing song from playlist: ',
@@ -471,6 +396,123 @@ bool removeSongFromPlaylist(
     );
     return false;
   }
+}
+
+/// The playlist as stored now; null when a user-created one is gone.
+Map? _currentPlaylist(Map playlist) {
+  if (playlist['source'] != 'user-created') return playlist;
+  return _findCustomPlaylist(playlist['ytid']?.toString() ?? '')?.playlist;
+}
+
+/// A removed song, its place, and how many copies there were before.
+typedef RemovedPlaylistSong = ({int index, Map song, int copies});
+
+/// The place of the song at [index] in the stored songs, for undo.
+RemovedPlaylistSong? playlistSongPlaceAt(Map playlist, int index) {
+  final current = _currentPlaylist(playlist);
+  final songs = current?['list'] as List? ?? const [];
+  if (index < 0 || index >= songs.length || songs[index] is! Map) return null;
+  final song = songs[index] as Map;
+  return (
+    index: index,
+    song: song,
+    copies: songs.where((s) => s is Map && s['ytid'] == song['ytid']).length,
+  );
+}
+
+/// Puts [removed] back where it was, never making extra copies.
+int restoreSongsInPlaylist(
+  Map playlist,
+  Iterable<RemovedPlaylistSong> removed,
+) {
+  final current = _currentPlaylist(playlist);
+  if (current == null) return 0;
+  final songs = List<dynamic>.from(current['list'] as List? ?? const []);
+  final present = <dynamic, int>{};
+  for (final song in songs) {
+    present[song['ytid']] = (present[song['ytid']] ?? 0) + 1;
+  }
+  var restored = 0;
+  for (final entry in [...removed]..sort((a, b) => a.index - b.index)) {
+    final ytid = entry.song['ytid'];
+    if ((present[ytid] ?? 0) >= entry.copies) continue;
+    songs.insert(entry.index.clamp(0, songs.length), entry.song);
+    present[ytid] = (present[ytid] ?? 0) + 1;
+    restored++;
+  }
+  if (restored == 0 || !_storePlaylistSongs(playlist, songs)) return 0;
+  return restored;
+}
+
+/// Saves [playlistSongs] as [playlist]'s songs, wherever it is kept.
+bool _storePlaylistSongs(Map playlist, List<dynamic> playlistSongs) {
+  playlist['list'] = playlistSongs;
+  try {
+    if (playlist['source'] == 'user-created') {
+      final found = _findCustomPlaylist(playlist['ytid']?.toString() ?? '');
+      if (found == null) return false;
+      found.playlist['list'] = playlistSongs;
+      if (found.isFromFolder) {
+        userPlaylistFolders.value = List<Map>.from(userPlaylistFolders.value);
+        unawaited(
+          addOrUpdateData<List>(
+            'user',
+            'playlistFolders',
+            userPlaylistFolders.value,
+          ),
+        );
+      } else {
+        userCustomPlaylists.value = List<Map>.from(userCustomPlaylists.value);
+        unawaited(
+          addOrUpdateData<List>(
+            'user',
+            'customPlaylists',
+            userCustomPlaylists.value,
+          ),
+        );
+      }
+    } else {
+      final playlistId = playlist['ytid']?.toString();
+
+      final likedIndex = userLikedPlaylists.value.indexWhere(
+        (p) => p['ytid']?.toString() == playlistId,
+      );
+      if (likedIndex != -1) {
+        final updatedLiked = List<Map>.from(userLikedPlaylists.value);
+        updatedLiked[likedIndex] = {
+          ...updatedLiked[likedIndex],
+          'list': playlistSongs,
+        };
+        userLikedPlaylists.value = updatedLiked;
+        unawaited(
+          addOrUpdateData<List>(
+            'user',
+            'likedPlaylists',
+            userLikedPlaylists.value,
+          ),
+        );
+      }
+
+      if (playlistId != null && playlistId.isNotEmpty) {
+        unawaited(
+          addOrUpdateData<List>(
+            'cache',
+            'playlistSongs$playlistId',
+            playlistSongs,
+          ),
+        );
+      }
+    }
+  } catch (e, stackTrace) {
+    logger.log(
+      'Error saving playlist changes',
+      error: e,
+      stackTrace: stackTrace,
+    );
+    return false;
+  }
+
+  return true;
 }
 
 void removeUserPlaylist(String playlistId) {
