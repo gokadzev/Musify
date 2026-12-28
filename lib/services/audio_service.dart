@@ -106,6 +106,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   int _currentQueueIndex = 0;
   int _currentLoadingIndex = -1;
   int _currentLoadingTransitionId = -1;
+  double _volumeBeforeMute = 1;
+  double? _volumeBeforeLowering;
+  DateTime? _lastVolumeLowering;
+  double? _volumeGestureStart;
 
   // Queue shape at load start: cleared mid-load is not alone from the start.
   ({int transitionId, String entryId, bool hadAnotherEntry})?
@@ -2040,6 +2044,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
+  Future<void> toggleMute() async {
+    if (volume > 0) {
+      final current = volume;
+      await setVolume(0);
+      // After setVolume, so its lowering tracking cannot overwrite it.
+      _volumeBeforeMute = current;
+      return;
+    }
+    await setVolume(_volumeBeforeMute);
+  }
+
   @override
   Future<void> pause() async {
     // Recorded even idle: an error advance or replay seek reads it.
@@ -2055,9 +2070,45 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
+  /// A slider drag starts: unmuting after dragging to zero returns to
+  /// where this drag started, however soon after the previous one.
+  void beginVolumeGesture() {
+    _volumeGestureStart = volume;
+    _volumeBeforeLowering = volume;
+    _lastVolumeLowering = null;
+  }
+
+  void endVolumeGesture() {
+    _volumeGestureStart = null;
+    _lastVolumeLowering = null;
+  }
+
   Future<void> setVolume(double value) async {
+    final next = value.clamp(0.0, 1.0);
+    if (next < volume) {
+      // A run of lowering (drag, wheel, keys) unmutes to where it
+      // started; a drag's start is exact, the rest group by time.
+      final now = DateTime.now();
+      final last = _lastVolumeLowering;
+      if (_volumeGestureStart != null) {
+        _volumeBeforeLowering = _volumeGestureStart;
+      } else if (last == null ||
+          now.difference(last) > const Duration(milliseconds: 500)) {
+        _volumeBeforeLowering = volume;
+      }
+      _lastVolumeLowering = now;
+      // A drag that started at zero has nowhere to return to: keep the
+      // volume unmuting already returns to instead of replacing it.
+      if (next == 0 && (_volumeBeforeLowering ?? 0) > 0) {
+        _volumeBeforeMute = _volumeBeforeLowering!;
+      }
+    } else if (next > volume && _volumeGestureStart == null) {
+      // Raising ends the run: lowering again is a new choice.
+      _lastVolumeLowering = null;
+      _volumeBeforeLowering = null;
+    }
     try {
-      await audioPlayer.setVolume(value.clamp(0.0, 1.0));
+      await audioPlayer.setVolume(next);
     } catch (e, stackTrace) {
       logger.log('Error in setVolume()', error: e, stackTrace: stackTrace);
     }

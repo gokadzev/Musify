@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/widgets/desktop_volume_control.dart';
 import 'package:musify/widgets/marquee.dart';
 import 'package:musify/widgets/song_artwork.dart';
 import 'package:rxdart/rxdart.dart';
@@ -146,33 +147,41 @@ class _MiniPlayerBodyState extends State<_MiniPlayerBody> {
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: Row(
-            children: [
-              _Artwork(metadata: metadata),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  switchInCurve: Curves.easeIn,
-                  switchOutCurve: Curves.easeOut,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [...previous, if (current != null) current],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Slider room after artwork, title minimum and controls.
+              final reserved = 64 + 48 + 44 + 48 + (widget.hasNext ? 48 : 0);
+              final sliderWidth = constraints.maxWidth - reserved;
+              return Row(
+                children: [
+                  _Artwork(metadata: metadata),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      switchInCurve: Curves.easeIn,
+                      switchOutCurve: Curves.easeOut,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...previous, if (current != null) current],
+                      ),
+                      transitionBuilder: (child, animation) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: _Metadata(
+                        key: ValueKey(metadata.id),
+                        title: metadata.title,
+                        artist: metadata.artist,
+                      ),
+                    ),
                   ),
-                  transitionBuilder: (child, animation) =>
-                      FadeTransition(opacity: animation, child: child),
-                  child: _Metadata(
-                    key: ValueKey(metadata.id),
-                    title: metadata.title,
-                    artist: metadata.artist,
+                  _Controls(
+                    playbackState: widget.playbackState,
+                    fallbackDuration: metadata.duration,
+                    hasNext: widget.hasNext,
+                    sliderWidth: sliderWidth,
                   ),
-                ),
-              ),
-              _Controls(
-                playbackState: widget.playbackState,
-                fallbackDuration: metadata.duration,
-                hasNext: widget.hasNext,
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -272,17 +281,24 @@ class _Controls extends StatelessWidget {
     required this.playbackState,
     required this.fallbackDuration,
     required this.hasNext,
+    required this.sliderWidth,
   });
 
   final PlaybackState playbackState;
   final Duration? fallbackDuration;
   final bool hasNext;
+  final double sliderWidth;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Below this the fixed controls alone overflow the row.
+        if (supportsDesktopVolumeControl && sliderWidth >= -48) ...[
+          DesktopVolumeControl(sliderWidth: sliderWidth),
+          const SizedBox(width: 4),
+        ],
         _PlayButton(
           playbackState: playbackState,
           fallbackDuration: fallbackDuration,
