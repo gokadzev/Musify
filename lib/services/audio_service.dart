@@ -221,6 +221,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   Map? get currentSong =>
       _hasCurrentQueueIndex ? _queueList[_currentQueueIndex] : null;
 
+  // Null while a song outside the queue (a shared link) is playing, so
+  // stats never credit the queue entry it never replaced.
+  Map? get _songForStats =>
+      _playerSourceMatchesCurrentSong() ? currentSong : null;
+
   bool get hasNext =>
       _hasCurrentQueueIndex && _currentQueueIndex < _queueList.length - 1;
 
@@ -401,7 +406,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       (state) {
         listeningStatsService.handlePlayerStateForListeningStats(
           state,
-          currentSong: currentSong,
+          currentSong: _songForStats,
         );
         if (state.processingState == ProcessingState.idle &&
             !state.playing &&
@@ -629,7 +634,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   void startListeningStatsSessionIfNeeded() {
     listeningStatsService.startListeningSessionIfNeeded(
-      currentSong: currentSong,
+      currentSong: _songForStats,
       isPlaying:
           audioPlayer.playing &&
           audioPlayer.processingState == ProcessingState.ready,
@@ -1046,7 +1051,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   Future<void> _handleSongCompletion() async {
     try {
-      if (_hasCurrentQueueIndex) {
+      if (_hasCurrentQueueIndex && _playerSourceMatchesCurrentSong()) {
         _addToHistory(_queueList[_currentQueueIndex]);
       }
 
@@ -2015,7 +2020,9 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         }),
       );
       if (audioPlayer.processingState == ProcessingState.ready) {
-        listeningStatsService.resumeListeningSession(currentSong: currentSong);
+        listeningStatsService.resumeListeningSession(
+          currentSong: _songForStats,
+        );
       }
     } catch (e, stackTrace) {
       logger.log('Error in play()', error: e, stackTrace: stackTrace);
@@ -2936,7 +2943,14 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         Duration.zero,
         index: audioPlayer.currentIndex == 0 ? null : 0,
       );
-      final song = currentSong;
+      // A shared link plays outside the queue: credit the song the player
+      // holds, not the queue entry it never replaced. A radio is no song.
+      final tag = audioPlayer.sequenceState.currentSource?.tag;
+      final song = _playerSourceMatchesCurrentSong()
+          ? currentSong
+          : (tag is MediaItem && tag.extras?['isLive'] != true
+                ? mediaItemToMap(tag)
+                : null);
       if (song != null) {
         listeningStatsService.startListeningSession(
           song,
