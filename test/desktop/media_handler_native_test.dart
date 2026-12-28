@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -5,6 +6,7 @@ import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:musify/services/audio_service.dart';
@@ -14,12 +16,32 @@ import 'package:musify/utilities/platform_utils.dart';
 
 import '../support/audio_fixture.dart';
 
+class _DelayedAudioHandler extends MusifyAudioHandler {
+  String? delayedSongId;
+  final sourceRequested = Completer<void>();
+  final releaseSource = Completer<void>();
+
+  @override
+  Future<AudioSource?> buildAudioSource(
+    Map song,
+    String songUrl,
+    bool isOffline, {
+    Map<String, String>? headers,
+  }) async {
+    if (song['ytid'] == delayedSongId) {
+      sourceRequested.complete();
+      await releaseSource.future;
+    }
+    return super.buildAudioSource(song, songUrl, isOffline, headers: headers);
+  }
+}
+
 void main() {
   final library = Platform.environment['MUSIFY_TEST_LIBMPV'];
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late File wav;
-  late MusifyAudioHandler handler;
+  late _DelayedAudioHandler handler;
   LinuxMediaControls? controls;
   DBusServer? bus;
   DBusClient? observer;
@@ -69,6 +91,25 @@ void main() {
     await waitFor(() => !handler.playbackState.value.playing);
   }
 
+  void delaySource(String songId) {
+    final previousSponsorBlock = sponsorBlockSupport.value;
+    sponsorBlockSupport.value = false;
+    handler.delayedSongId = songId;
+    addTearDown(() {
+      sponsorBlockSupport.value = previousSponsorBlock;
+      if (!handler.releaseSource.isCompleted) {
+        handler.releaseSource.complete();
+      }
+    });
+  }
+
+  Future<bool> playTestRadio() => handler.playRadioStream(
+    id: 'station',
+    name: 'Radio station',
+    streamUrl: wav.uri.toString(),
+    image: '',
+  );
+
   group(
     'real desktop handler',
     () {
@@ -97,7 +138,7 @@ void main() {
         offlineMode.value = true;
         playNextSongAutomatically.value = false;
         repeatNotifier.value = AudioServiceRepeatMode.none;
-        handler = MusifyAudioHandler();
+        handler = _DelayedAudioHandler();
         await handler.setVolume(0);
         errors = [];
         if (isLinuxPlatform) {
@@ -211,6 +252,94 @@ void main() {
         await handler.skipToNext();
         expect(handler.currentQueueIndex, 1);
         expect(handler.audioPlayer.playing, true);
+      });
+
+      test('radio supersedes a pending direct song load', () async {
+        delaySource('pending');
+        final song = handler.playSong({
+          'ytid': 'pending',
+          'title': 'Pending song',
+          'artist': 'Native test',
+          'audioPath': wav.path,
+          'isLive': false,
+        });
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        final radio = playTestRadio();
+        await waitFor(() => handler.audioPlayer.playing);
+        handler.releaseSource.complete();
+
+        expect(await song, false);
+        expect(await radio, true);
+        expect(handler.mediaItem.value!.title, 'Radio station');
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'Radio station',
+        );
+        expect(handler.audioPlayer.playing, true);
+      });
+
+      test('radio supersedes a pending queue load', () async {
+        delaySource('second');
+        final song = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        final radio = playTestRadio();
+        await waitFor(() => handler.audioPlayer.playing);
+        handler.releaseSource.complete();
+        await song;
+
+        expect(await radio, true);
+        expect(handler.mediaItem.value!.title, 'Radio station');
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'Radio station',
+        );
+        expect(handler.audioPlayer.playing, true);
+      });
+
+      test('a newer song supersedes a pending radio load', () async {
+        delaySource('station');
+        final radio = playTestRadio();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.skipToSong(1);
+        await waitFor(() => handler.audioPlayer.playing);
+        handler.releaseSource.complete();
+
+        expect(await radio, false);
+        expect(handler.mediaItem.value!.title, 'second');
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'second',
+        );
+        expect(handler.audioPlayer.playing, true);
+      });
+
+      test('stop cancels a pending radio load', () async {
+        delaySource('station');
+        final radio = playTestRadio();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.stop();
+        handler.releaseSource.complete();
+
+        expect(await radio, false);
+        expect(handler.audioPlayer.playing, false);
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'first',
+        );
       });
 
       test('timed sleep timer replaces end-of-song mode', () async {

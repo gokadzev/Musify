@@ -2658,7 +2658,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }) async {
     // A direct load replaces any pending error advance and starts playing.
     _errorAdvancePending = false;
-    _songTransitionCounter++;
+    final transitionId = _startDirectTransition();
     _queuePlayWhenReady = true;
     _failedSongWaitingForPlay = false;
     try {
@@ -2683,6 +2683,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         );
         await audioPlayer.pause();
       }
+      if (_isStaleTransition(transitionId)) return false;
 
       // Update media item and queue for mini player visibility
       final mediaItem = mapToMediaItem(radioSong);
@@ -2696,6 +2697,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         false, // Radio streams are always online
       );
 
+      if (_isStaleTransition(transitionId)) return false;
       if (audioSource == null) {
         logger.log('Failed to build audio source for radio stream: $id');
         _lastError = 'Failed to load radio stream';
@@ -2706,6 +2708,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       await audioPlayer
           .setAudioSource(audioSource)
           .timeout(_songTransitionTimeout);
+      if (_isStaleTransition(transitionId)) return false;
 
       listeningStatsService.finishListeningSession(
         countCurrentTick: true,
@@ -2714,6 +2717,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
       if (_queuePlayWhenReady)
         await audioPlayer.play().catchError((Object e, StackTrace stackTrace) {
+          if (_isStaleTransition(transitionId)) return;
           logger.log(
             'Error starting radio playback',
             error: e,
@@ -2722,9 +2726,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
           _lastError = e.toString();
         });
 
+      if (_isStaleTransition(transitionId)) return false;
       _updatePlaybackState();
       return true;
     } catch (e, stackTrace) {
+      if (_isStaleTransition(transitionId)) return false;
       logger.log(
         'Error playing radio stream',
         error: e,
