@@ -2944,11 +2944,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         index: audioPlayer.currentIndex == 0 ? null : 0,
       );
       // A shared link plays outside the queue: credit the song the player
-      // holds, not the queue entry it never replaced.
+      // holds, not the queue entry it never replaced. A radio is no song.
       final tag = audioPlayer.sequenceState.currentSource?.tag;
       final song = _playerSourceMatchesCurrentSong()
           ? currentSong
-          : (tag is MediaItem ? mediaItemToMap(tag) : null);
+          : (tag is MediaItem && tag.extras?['isLive'] != true
+                ? mediaItemToMap(tag)
+                : null);
       if (song != null) {
         listeningStatsService.startListeningSession(
           song,
