@@ -25,6 +25,7 @@ import 'dart:ui' show Locale;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive_ce/hive_ce.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/localization/app_localizations.dart';
@@ -557,9 +558,19 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         queueItem?.duration,
         preserveLongerKnown: true,
       );
+      // The player reports the current SponsorBlock clip's length: a
+      // clip that runs to the end of the song proves the whole length
+      // from its start, an earlier clip only its own end.
+      var reported = duration;
+      final source = audioPlayer.sequenceState.currentSource;
+      if (source is ClippingAudioSource) {
+        final clipEnd =
+            source.end ?? (source.start ?? Duration.zero) + duration;
+        if (clipEnd > reported) reported = clipEnd;
+      }
       stableDuration = preferStableMediaDuration(
         stableDuration,
-        duration,
+        reported,
         preserveLongerKnown: preserveLongerKnown,
       );
       if (stableDuration == null) return;
@@ -2767,7 +2778,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             : AudioSource.file(songUrl, tag: tag);
 
         if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
-          return _applyOfflineSponsorBlock(fileSource, song['ytid']) ??
+          return _applyOfflineSponsorBlock(
+                fileSource,
+                song['ytid'],
+                songDuration: readMediaDuration(song['duration']),
+              ) ??
               fileSource;
         }
 
@@ -2790,6 +2805,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       final spbAudioSource = await checkIfSponsorBlockIsAvailable(
         audioSource,
         song['ytid'],
+        songDuration: readMediaDuration(song['duration']),
       );
       return spbAudioSource ?? audioSource;
     } catch (e, stackTrace) {
@@ -2804,13 +2820,18 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   AudioSource? _applyOfflineSponsorBlock(
     UriAudioSource audioSource,
-    String songId,
-  ) {
+    String songId, {
+    Duration? songDuration,
+  }) {
     final segments = getCachedSponsorBlockSegments(songId);
     if (segments != null) {
       return segments.isEmpty
           ? null
-          : _buildSkippedAudioSource(audioSource, segments);
+          : buildSkippedAudioSource(
+              audioSource,
+              segments,
+              songDuration: songDuration,
+            );
     }
     // Nothing stored yet, e.g. a song downloaded before this existed: look it
     // up now so the next playback of it skips offline too.
@@ -2820,12 +2841,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   Future<AudioSource?> checkIfSponsorBlockIsAvailable(
     UriAudioSource audioSource,
-    String songId,
-  ) async {
+    String songId, {
+    Duration? songDuration,
+  }) async {
     try {
       final segments = await getSkipSegments(songId);
       if (segments.isEmpty) return null;
-      return _buildSkippedAudioSource(audioSource, segments);
+      return buildSkippedAudioSource(
+        audioSource,
+        segments,
+        songDuration: songDuration,
+      );
     } catch (e, stackTrace) {
       logger.log(
         'Error checking sponsor block',
@@ -2836,14 +2862,32 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     }
   }
 
-  static AudioSource? _buildSkippedAudioSource(
+  @visibleForTesting
+  static AudioSource? buildSkippedAudioSource(
     UriAudioSource source,
-    List<Map<String, int>> segments,
-  ) {
+    List<Map<String, int>> segments, {
+    Duration? songDuration,
+  }) {
     segments.sort((a, b) => (a['start'] ?? 0).compareTo(b['start'] ?? 0));
     final children = <AudioSource>[];
+    // A song listed without a length can carry the end of its first clip
+    // as its duration, and a stored length can simply be wrong and short:
+    // neither must drop what comes after a middle cut.
+    final listedSeconds = songDuration?.inSeconds;
+    // A cut starting where the listed length ends is either the last
+    // second or two of the song or, when that length is the end of the
+    // first clip, one in the middle. Nothing tells them apart, so it
+    // plays instead of being skipped: the rest of the song is never lost.
+    final cuts = [
+      for (final segment in segments)
+        if (listedSeconds == null ||
+            (segment['start'] ?? 0) < listedSeconds ||
+            (segment['end'] ?? 0) > listedSeconds + 2)
+          segment,
+    ];
+    if (cuts.isEmpty) return null;
     var lastEnd = 0;
-    for (final segment in segments) {
+    for (final segment in cuts) {
       final start = segment['start'] ?? 0;
       final end = segment['end'] ?? 0;
       if (start > lastEnd) {
@@ -2858,10 +2902,29 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       }
       if (end > lastEnd) lastEnd = end;
     }
+    // A last cut ending at or within two seconds past the listed
+    // length is either an outro reaching the end (stored ends are
+    // ceiled, the length truncated) or a middle cut on a song whose
+    // listed length is wrong and short. The numbers cannot tell them
+    // apart, so the tail is never dropped: it starts at the listed
+    // length instead of the cut end, or a second earlier when the cut
+    // ends exactly there, since a listed length rounded up can sit
+    // past the real end. A middle cut then plays at most its last
+    // two seconds before the rest of the song, and an outro starts
+    // at or just before the real end, plays the remainder and
+    // completes, where a clip starting at the ceiled cut end, past
+    // the song, only errors. Every other tail runs from the cut end
+    // to the real end of the song.
+    final tailStart =
+        listedSeconds != null &&
+            lastEnd >= listedSeconds &&
+            lastEnd - listedSeconds <= 2
+        ? (lastEnd == listedSeconds ? listedSeconds - 1 : listedSeconds)
+        : lastEnd;
     children.add(
       ClippingAudioSource(
         child: source,
-        start: Duration(seconds: lastEnd),
+        start: Duration(seconds: tailStart),
         tag: source.tag,
       ),
     );
