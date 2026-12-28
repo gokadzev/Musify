@@ -221,10 +221,20 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   Map? get currentSong =>
       _hasCurrentQueueIndex ? _queueList[_currentQueueIndex] : null;
 
-  // Null while a song outside the queue (a shared link) is playing, so
-  // stats never credit the queue entry it never replaced.
-  Map? get _songForStats =>
-      _playerSourceMatchesCurrentSong() ? currentSong : null;
+  // Outside-queue songs keep their existing stats session on resume.
+  Map? get _songForStats {
+    final tag = audioPlayer.sequenceState.currentSource?.tag;
+    if (tag is MediaItem && tag.extras?['isRadio'] == true) return null;
+    return _playerSourceMatchesCurrentSong() ? currentSong : null;
+  }
+
+  Map? get _playingSongForStats {
+    final tag = audioPlayer.sequenceState.currentSource?.tag;
+    if (tag is! MediaItem || tag.extras?['isRadio'] == true) return null;
+    return _playerSourceMatchesCurrentSong()
+        ? currentSong
+        : mediaItemToMap(tag);
+  }
 
   bool get hasNext =>
       _hasCurrentQueueIndex && _currentQueueIndex < _queueList.length - 1;
@@ -634,7 +644,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
   void startListeningStatsSessionIfNeeded() {
     listeningStatsService.startListeningSessionIfNeeded(
-      currentSong: _songForStats,
+      currentSong: _playingSongForStats,
       isPlaying:
           audioPlayer.playing &&
           audioPlayer.processingState == ProcessingState.ready,
@@ -2673,6 +2683,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         'lowResImage': image,
         'duration': null, // Radio streams are live
         'isLive': true,
+        'isRadio': true,
       };
 
       _lastError = null;
@@ -2954,14 +2965,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         Duration.zero,
         index: audioPlayer.currentIndex == 0 ? null : 0,
       );
-      // A shared link plays outside the queue: credit the song the player
-      // holds, not the queue entry it never replaced. A radio is no song.
-      final tag = audioPlayer.sequenceState.currentSource?.tag;
-      final song = _playerSourceMatchesCurrentSong()
-          ? currentSong
-          : (tag is MediaItem && tag.extras?['isLive'] != true
-                ? mediaItemToMap(tag)
-                : null);
+      final song = _playingSongForStats;
       if (song != null) {
         listeningStatsService.startListeningSession(
           song,

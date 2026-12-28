@@ -11,7 +11,9 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
+import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
 
 import '../support/audio_fixture.dart';
@@ -340,6 +342,134 @@ void main() {
               .title,
           'first',
         );
+      });
+
+      test('enabling listening stats tracks the playing shared song', () async {
+        final oldWrapped = wrappedEnabled.value;
+        final oldSponsorBlock = sponsorBlockSupport.value;
+        addTearDown(() {
+          wrappedEnabled.value = oldWrapped;
+          sponsorBlockSupport.value = oldSponsorBlock;
+          listeningStatsService.reload();
+        });
+        wrappedEnabled.value = false;
+        sponsorBlockSupport.value = false;
+        handler.resetListeningStatsSession();
+        await listeningStatsService.clearStats();
+
+        expect(
+          await handler.playSong({
+            'ytid': 'shared',
+            'title': 'Shared song',
+            'artist': 'Native test',
+            'duration': 2,
+            'audioPath': wav.path,
+            'isLive': false,
+          }),
+          true,
+        );
+        await waitFor(
+          () =>
+              handler.audioPlayer.playing &&
+              handler.audioPlayer.processingState == ProcessingState.ready,
+        );
+        wrappedEnabled.value = true;
+        listeningStatsService.reload();
+        handler.startListeningStatsSessionIfNeeded();
+        await handler.pause();
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await handler.pause();
+
+        final stats = listeningStatsService.monthStats(
+          listeningStatsMonthKey(DateTime.now()),
+        )!;
+        expect((stats['songs'] as Map).keys, contains('shared'));
+        expect((stats['songs'] as Map).keys, isNot(contains('first')));
+      });
+
+      test('clearing stats restarts the playing shared live song', () async {
+        final oldWrapped = wrappedEnabled.value;
+        final oldSponsorBlock = sponsorBlockSupport.value;
+        addTearDown(() {
+          wrappedEnabled.value = oldWrapped;
+          sponsorBlockSupport.value = oldSponsorBlock;
+          listeningStatsService.reload();
+        });
+        wrappedEnabled.value = true;
+        sponsorBlockSupport.value = false;
+        handler.resetListeningStatsSession();
+        await listeningStatsService.clearStats();
+
+        expect(
+          await handler.playSong({
+            'ytid': 'shared-live',
+            'title': 'Shared live song',
+            'artist': 'Native test',
+            'duration': 2,
+            'audioPath': wav.path,
+            'isLive': true,
+          }),
+          true,
+        );
+        await waitFor(
+          () =>
+              handler.audioPlayer.playing &&
+              handler.audioPlayer.processingState == ProcessingState.ready,
+        );
+        handler.resetListeningStatsSession(flushStats: false);
+        await listeningStatsService.clearStats();
+        handler.startListeningStatsSessionIfNeeded();
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await handler.pause();
+
+        final stats = listeningStatsService.monthStats(
+          listeningStatsMonthKey(DateTime.now()),
+        )!;
+        expect((stats['songs'] as Map).keys, contains('shared-live'));
+        expect((stats['songs'] as Map).keys, isNot(contains('first')));
+      });
+
+      test('enabling listening stats during radio does not count it', () async {
+        final oldWrapped = wrappedEnabled.value;
+        final oldSponsorBlock = sponsorBlockSupport.value;
+        addTearDown(() {
+          wrappedEnabled.value = oldWrapped;
+          sponsorBlockSupport.value = oldSponsorBlock;
+          listeningStatsService.reload();
+        });
+        wrappedEnabled.value = false;
+        sponsorBlockSupport.value = false;
+        handler.resetListeningStatsSession();
+        await listeningStatsService.clearStats();
+
+        final radio = handler.playRadioStream(
+          id: 'first',
+          name: 'Radio station',
+          streamUrl: wav.uri.toString(),
+          image: '',
+        );
+        await waitFor(
+          () =>
+              handler.audioPlayer.playing &&
+              handler.audioPlayer.processingState == ProcessingState.ready,
+        );
+        wrappedEnabled.value = true;
+        listeningStatsService.reload();
+        handler.startListeningStatsSessionIfNeeded();
+        await handler.pause();
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await handler.pause();
+        expect(await radio, true);
+
+        final stats = listeningStatsService.monthStats(
+          listeningStatsMonthKey(DateTime.now()),
+        )!;
+        expect(stats['totalSeconds'], 0);
+        expect(stats['songs'] as Map, isEmpty);
       });
 
       test('timed sleep timer replaces end-of-song mode', () async {

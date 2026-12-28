@@ -72,6 +72,7 @@ MediaItem mapToMediaItem(Map song) {
       'artistId': song['artistId'],
       'videoAuthor': song['videoAuthor'],
       'isLive': song['isLive'],
+      if (song['isRadio'] == true) 'isRadio': true,
       'highResImage': song['highResImage'],
       'artWorkPath': artworkPath ?? (local ? null : highRes) ?? '',
     },
