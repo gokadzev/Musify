@@ -283,6 +283,13 @@ class _InitialData extends InitialData {
 
   /// The flat list of items (videos + continuation marker) for the current page.
   /// Handles both continuation responses and initial page loads.
+  // A container holding only non-map values is unreadable, not empty:
+  // reading it as empty would end the playlist as if it were complete.
+  static List<JsonMap>? _itemMaps(List<dynamic> items) {
+    final maps = items.whereType<JsonMap>().toList();
+    return items.isNotEmpty && maps.isEmpty ? null : maps;
+  }
+
   List<JsonMap>? get _videoItems {
     // Continuation responses arrive under onResponseReceivedActions/Commands.
     final actions = root.getJson<List<dynamic>>('onResponseReceivedActions') ??
@@ -293,7 +300,7 @@ class _InitialData extends InitialData {
                 'appendContinuationItemsAction/continuationItems') ??
             action.getJson<List<dynamic>>(
                 'reloadContinuationItemsCommand/continuationItems');
-        if (items != null) return items.whereType<JsonMap>().toList();
+        if (items != null) return _itemMaps(items);
       }
     }
 
@@ -305,7 +312,7 @@ class _InitialData extends InitialData {
       final contents =
           section.getJson<List<dynamic>>('musicPlaylistShelfRenderer/contents');
       if (contents != null) {
-        return contents.whereType<JsonMap>().toList();
+        return _itemMaps(contents);
       }
     }
 
@@ -328,7 +335,7 @@ class _InitialData extends InitialData {
           final contents =
               item.getJson<List<dynamic>>('playlistVideoListRenderer/contents');
           if (contents != null) {
-            return contents.whereType<JsonMap>().toList();
+            return _itemMaps(contents);
           }
         }
 
@@ -340,7 +347,7 @@ class _InitialData extends InitialData {
             e is Map &&
             (e.containsKey('lockupViewModel') ||
                 e.containsKey('continuationItemRenderer')))) {
-          return itemContents.whereType<JsonMap>().toList();
+          return _itemMaps(itemContents);
         }
       }
     }
