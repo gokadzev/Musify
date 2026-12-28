@@ -35,8 +35,8 @@ class PlaylistClient {
 
   /// Enumerates videos included in the specified playlist.
   ///
-  /// Malformed rows are skipped, not fatal; an unreadable page or a
-  /// failed continuation throws, so partial lists are never cached whole.
+  /// Malformed rows are skipped; invalid container values and unreadable pages
+  /// throw so partial lists are never cached whole.
   Stream<Video> getVideos(dynamic id) async* {
     id = PlaylistId.fromString(id);
     // Observed ids drive pagination progress; emitted ids dedupe the
@@ -66,6 +66,12 @@ class PlaylistClient {
         // The music page already showed a recognized empty list.
         page = musicPage;
       }
+      if (musicPage != null &&
+          musicPage.hasInvalidItemValues &&
+          page.videos.isEmpty &&
+          !page.hasContinuation) {
+        page = musicPage;
+      }
     }
     if (page.videosUnavailable) {
       // Throwing keeps callers from caching this emptiness as real.
@@ -74,7 +80,9 @@ class PlaylistClient {
     }
 
     var pagesWithoutNewVideos = 0;
+    var hasInvalidItemValues = false;
     while (page != null) {
+      hasInvalidItemValues |= page.hasInvalidItemValues;
       final before = encounteredVideoIds.length;
       var emitted = 0;
       for (final video in page.videos) {
@@ -127,6 +135,10 @@ class PlaylistClient {
         pagesWithoutNewVideos = 0;
       }
       page = await page.nextPage(_httpClient);
+    }
+    if (hasInvalidItemValues) {
+      throw TransientFailureException(
+          'Playlist item list contained unreadable values.');
     }
   }
 

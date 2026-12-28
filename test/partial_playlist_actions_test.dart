@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlist_download_service.dart';
+import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/widgets/playlist_page/add_to_playlist_button.dart';
 import 'package:musify/widgets/playlist_page/download_button.dart';
 
@@ -17,7 +18,9 @@ class _UnmountedContext extends Fake implements BuildContext {
 void main() {
   late Directory directory;
   setUpAll(() async {
-    directory = await Directory.systemTemp.createTemp('musify_partial_playlist');
+    directory = await Directory.systemTemp.createTemp(
+      'musify_partial_playlist',
+    );
     Hive.init(directory.path);
     for (final name in ['user', 'userNoBackup', 'settings', 'cache']) {
       await Hive.openBox(name);
@@ -165,6 +168,73 @@ void main() {
     final stored = Hive.box('userNoBackup').get('offlinePlaylists') as List;
     expect(
       stored.any((playlist) => playlist['ytid'] == 'complete-download'),
+      isTrue,
+    );
+  });
+
+  test('partial download marks other complete playlists offline', () async {
+    userOfflineSongs.value = [
+      {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
+      {'ytid': 'second', 'audioPath': '/second', 'artworkPath': '/second.jpg'},
+    ];
+    final previousCustom = userCustomPlaylists.value;
+    userCustomPlaylists.value = [
+      {
+        'ytid': 'complete-other',
+        'list': [
+          {'ytid': 'first'},
+          {'ytid': 'second'},
+        ],
+      },
+      {
+        'ytid': 'partial-other',
+        'playlistSongsIncomplete': true,
+        'list': [
+          {'ytid': 'first'},
+        ],
+      },
+      {
+        'ytid': 'missing-other',
+        'list': [
+          {'ytid': 'missing'},
+        ],
+      },
+    ];
+    addTearDown(() {
+      userCustomPlaylists.value = previousCustom;
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    await offlinePlaylistService.downloadPlaylist(_UnmountedContext(), {
+      'ytid': 'partial-download',
+      'playlistSongsIncomplete': true,
+      'list': [
+        <String, dynamic>{'ytid': 'first'},
+        <String, dynamic>{'ytid': 'second'},
+      ],
+    });
+
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('partial-download'),
+      isFalse,
+    );
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('complete-other'),
+      isTrue,
+    );
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('partial-other'),
+      isFalse,
+    );
+    expect(
+      offlinePlaylistService.isPlaylistDownloaded('missing-other'),
+      isFalse,
+    );
+    await Future<void>.delayed(Duration.zero);
+    final stored = Hive.box('userNoBackup').get('offlinePlaylists') as List;
+    expect(
+      stored.any((playlist) => playlist['ytid'] == 'complete-other'),
       isTrue,
     );
   });

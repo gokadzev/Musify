@@ -36,6 +36,9 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   /// Whether a recognized item container holds zero items: known empty.
   bool get hasEmptyItemList => initialData.hasEmptyVideoItems;
 
+  /// Whether an item container contained values that could not be read.
+  bool get hasInvalidItemValues => initialData.hasInvalidItemValues;
+
   /// Whether the playlist is there at all, as opposed to gone.
   bool get exists => initialData.exists;
 
@@ -276,21 +279,31 @@ class _InitialData extends InitialData {
   }
 
   /// Whether a recognized item container is present, even holding zero items.
-  bool get hasVideoItems => _videoItems != null;
+  bool get hasVideoItems =>
+      _itemContainer != null &&
+      (_itemContainer!.items.isNotEmpty || !_itemContainer!.hasInvalidValues);
 
   /// Whether a recognized item container holds zero items: known empty.
-  bool get hasEmptyVideoItems => _videoItems?.isEmpty ?? false;
+  bool get hasEmptyVideoItems =>
+      _itemContainer != null &&
+      _itemContainer!.items.isEmpty &&
+      !_itemContainer!.hasInvalidValues;
+
+  static ({List<JsonMap> items, bool hasInvalidValues}) _itemMaps(
+      List<dynamic> items) {
+    final maps = items.whereType<JsonMap>().toList();
+    return (items: maps, hasInvalidValues: maps.length != items.length);
+  }
+
+  late final _itemContainer = _findVideoItems();
+
+  List<JsonMap>? get _videoItems => _itemContainer?.items;
+
+  bool get hasInvalidItemValues => _itemContainer?.hasInvalidValues ?? false;
 
   /// The flat list of items (videos + continuation marker) for the current page.
   /// Handles both continuation responses and initial page loads.
-  // A container holding only non-map values is unreadable, not empty:
-  // reading it as empty would end the playlist as if it were complete.
-  static List<JsonMap>? _itemMaps(List<dynamic> items) {
-    final maps = items.whereType<JsonMap>().toList();
-    return items.isNotEmpty && maps.isEmpty ? null : maps;
-  }
-
-  List<JsonMap>? get _videoItems {
+  ({List<JsonMap> items, bool hasInvalidValues})? _findVideoItems() {
     // Continuation responses arrive under onResponseReceivedActions/Commands.
     final actions = root.getJson<List<dynamic>>('onResponseReceivedActions') ??
         root.getJson<List<dynamic>>('onResponseReceivedCommands');

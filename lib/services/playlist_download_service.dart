@@ -200,31 +200,28 @@ class OfflinePlaylistService {
           songsList.every(
             (song) => song is Map && isSongAlreadyOffline(song['ytid']),
           );
-      // A partial list downloads fine but is not the whole playlist, so
-      // it must not be marked offline as if it were.
-      if (complete && playlist['playlistSongsIncomplete'] != true) {
-        // Create an offline version of the playlist
-        final offlinePlaylist = {
-          ...playlist,
-          'ytid': playlistId,
-          'title': playlist['title'],
-          'image': playlist['image'],
-          'source': playlist['source'],
-          'list': songsList,
-          'downloadedAt': DateTime.now().millisecondsSinceEpoch,
-        };
-
-        // Add to offline playlists
+      if (complete) {
         final updatedPlaylists = List<dynamic>.from(offlinePlaylists.value);
-
-        final existingIndex = updatedPlaylists.indexWhere(
-          (p) => p['ytid'] == playlistId,
-        );
-
-        if (existingIndex != -1) {
-          updatedPlaylists[existingIndex] = offlinePlaylist;
-        } else {
-          updatedPlaylists.add(offlinePlaylist);
+        var playlistsChanged = false;
+        if (playlist['playlistSongsIncomplete'] != true) {
+          final offlinePlaylist = {
+            ...playlist,
+            'ytid': playlistId,
+            'title': playlist['title'],
+            'image': playlist['image'],
+            'source': playlist['source'],
+            'list': songsList,
+            'downloadedAt': DateTime.now().millisecondsSinceEpoch,
+          };
+          final existingIndex = updatedPlaylists.indexWhere(
+            (p) => p['ytid'] == playlistId,
+          );
+          if (existingIndex != -1) {
+            updatedPlaylists[existingIndex] = offlinePlaylist;
+          } else {
+            updatedPlaylists.add(offlinePlaylist);
+          }
+          playlistsChanged = true;
         }
 
         // Also mark albums/playlists whose songs are now fully offline
@@ -259,25 +256,20 @@ class OfflinePlaylistService {
               'list': pList,
               'downloadedAt': DateTime.now().millisecondsSinceEpoch,
             });
+            playlistsChanged = true;
           }
         }
 
-        offlinePlaylists.value = updatedPlaylists;
-        unawaited(
-          addOrUpdateData<List>(
-            'userNoBackup',
-            'offlinePlaylists',
-            offlinePlaylists.value,
-          ),
-        );
-
-        if (context.mounted) {
-          showToast(
-            context,
-            '${context.l10n!.playlistDownloaded}: ${progressNotifier.value.completed}/${songsList.length}',
+        if (playlistsChanged) {
+          offlinePlaylists.value = updatedPlaylists;
+          unawaited(
+            addOrUpdateData<List>(
+              'userNoBackup',
+              'offlinePlaylists',
+              offlinePlaylists.value,
+            ),
           );
         }
-      } else if (complete) {
         if (context.mounted) {
           showToast(
             context,
