@@ -2179,11 +2179,16 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     return transitionId != null && transitionId != _currentLoadingTransitionId;
   }
 
+  int _startDirectTransition() {
+    _currentLoadingIndex = -1;
+    return _currentLoadingTransitionId = ++_songTransitionCounter;
+  }
+
   Future<bool> playSong(Map song, {String? mediaId, int? transitionId}) async {
     if (transitionId == null) {
       // A direct load replaces any pending error advance and starts playing.
       _errorAdvancePending = false;
-      _songTransitionCounter++;
+      transitionId = _startDirectTransition();
       _queuePlayWhenReady = true;
       _failedSongWaitingForPlay = false;
     }
