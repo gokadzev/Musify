@@ -9,12 +9,15 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:musify/constants/clients.dart';
 import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/common_services.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../support/audio_fixture.dart';
 
@@ -111,6 +114,45 @@ void main() {
     streamUrl: wav.uri.toString(),
     image: '',
   );
+
+  ({Future<void> started, void Function() release}) delayManifest(String id) {
+    final oldManifestOf = manifestOf;
+    final oldOfflineMode = offlineMode.value;
+    final started = Completer<void>();
+    final response = Completer<StreamManifestWithHeaders?>();
+    offlineMode.value = false;
+    manifestOf = (songId) {
+      expect(songId, id);
+      started.complete();
+      return response.future;
+    };
+    addTearDown(() {
+      manifestOf = oldManifestOf;
+      offlineMode.value = oldOfflineMode;
+      if (!response.isCompleted) response.complete(null);
+    });
+    return (
+      started: started.future,
+      release: () => response.complete((
+        manifest: StreamManifest([
+          AudioOnlyStreamInfo.fromJson({
+            'videoId': {'value': id},
+            'tag': 140,
+            'url': 'https://example.com/audio',
+            'container': {'name': 'mp4'},
+            'size': {'totalBytes': 100},
+            'bitrate': {'bitsPerSecond': 128000},
+            'audioCodec': 'mp4a',
+            'qualityLabel': 'AUDIO_QUALITY_MEDIUM',
+            'fragments': [],
+            'codec': 'audio/mp4',
+            'audioTrack': null,
+          }),
+        ]),
+        headers: <String, String>{},
+      )),
+    );
+  }
 
   group(
     'real desktop handler',
@@ -256,6 +298,53 @@ void main() {
         expect(handler.audioPlayer.playing, true);
       });
 
+      test('stop cancels a direct song while its stream resolves', () async {
+        const id = 'pending0001';
+        final delayed = delayManifest(id);
+        final song = handler.playSong({
+          'ytid': id,
+          'title': 'Pending song',
+          'artist': 'Native test',
+          'isLive': false,
+        });
+        await delayed.started.timeout(const Duration(seconds: 5));
+        await handler.stop();
+        delayed.release();
+
+        expect(await song, false);
+        expect(handler.audioPlayer.playing, false);
+        expect(handler.mediaItem.value!.title, 'first');
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'first',
+        );
+      });
+
+      test('a queue song supersedes a direct song while it resolves', () async {
+        const id = 'pending0002';
+        final delayed = delayManifest(id);
+        final song = handler.playSong({
+          'ytid': id,
+          'title': 'Pending song',
+          'artist': 'Native test',
+          'isLive': false,
+        });
+        await delayed.started.timeout(const Duration(seconds: 5));
+        await handler.skipToSong(1);
+        await waitFor(() => handler.audioPlayer.playing);
+        delayed.release();
+
+        expect(await song, false);
+        expect(handler.mediaItem.value!.title, 'second');
+        expect(
+          (handler.audioPlayer.sequenceState.currentSource!.tag as MediaItem)
+              .title,
+          'second',
+        );
+        expect(handler.audioPlayer.playing, true);
+      });
+
       test('radio supersedes a pending direct song load', () async {
         delaySource('pending');
         final song = handler.playSong({
@@ -387,6 +476,49 @@ void main() {
         )!;
         expect((stats['songs'] as Map).keys, contains('shared'));
         expect((stats['songs'] as Map).keys, isNot(contains('first')));
+      });
+
+      test('replaying a shared song credits it instead of the queue', () async {
+        final oldWrapped = wrappedEnabled.value;
+        final oldSponsorBlock = sponsorBlockSupport.value;
+        addTearDown(() {
+          wrappedEnabled.value = oldWrapped;
+          sponsorBlockSupport.value = oldSponsorBlock;
+          listeningStatsService.reload();
+        });
+        wrappedEnabled.value = true;
+        sponsorBlockSupport.value = false;
+        handler.resetListeningStatsSession();
+        await listeningStatsService.clearStats();
+        final shortWav = File('${directory.path}/short.wav');
+        await shortWav.writeAsBytes(silentWav());
+
+        expect(
+          await handler.playSong({
+            'ytid': 'replayed-shared',
+            'title': 'Shared song',
+            'artist': 'Native test',
+            'duration': 2,
+            'audioPath': shortWav.path,
+            'isLive': false,
+          }),
+          true,
+        );
+        await waitFor(
+          () =>
+              handler.audioPlayer.playing &&
+              handler.audioPlayer.processingState == ProcessingState.ready,
+        );
+        await handler.playAgain();
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await handler.pause();
+
+        final stats = listeningStatsService.monthStats(
+          listeningStatsMonthKey(DateTime.now()),
+        )!;
+        final songs = stats['songs'] as Map;
+        expect(songs['replayed-shared']['playCount'], 1);
+        expect(songs.keys, isNot(contains('first')));
       });
 
       test('clearing stats restarts the playing shared live song', () async {
