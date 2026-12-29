@@ -39,10 +39,16 @@ Future<void> handleYoutubeSharedTextIntent(
     return;
   }
 
+  // Reserve before the lookup: a later manual choice supersedes it.
+  final request = audioHandler.beginPlaybackRequest(reserve: true);
   try {
     final song = await getSongDetails(0, songId);
-    await audioHandler.playSong(song);
+    if (!await audioHandler.playSong(song, request: request)) {
+      await audioHandler.cancelPlaybackRequest(request);
+    }
   } catch (e, stackTrace) {
+    // It will never land: release the song its reserve was holding.
+    await audioHandler.cancelPlaybackRequest(request);
     onError(e, stackTrace);
   }
 }
