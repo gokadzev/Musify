@@ -2949,8 +2949,18 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     final listedSeconds = songDuration?.inSeconds;
     if (sortedSegments.isEmpty) return null;
 
-    var lastEnd = 0;
+    final mergedSegments = <Map<String, int>>[];
     for (final segment in sortedSegments) {
+      if (mergedSegments.isEmpty ||
+          segment['start']! > mergedSegments.last['end']!) {
+        mergedSegments.add({...segment});
+      } else if (segment['end']! > mergedSegments.last['end']!) {
+        mergedSegments.last['end'] = segment['end']!;
+      }
+    }
+
+    var lastEnd = 0;
+    for (final segment in mergedSegments) {
       final start = segment['start'] ?? 0;
       final end = segment['end'] ?? 0;
       if (start > lastEnd &&
@@ -2971,14 +2981,16 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       if (end > lastEnd) lastEnd = end;
     }
 
+    final lastCut = mergedSegments.isEmpty ? null : mergedSegments.last;
     final reachesListedEnd =
         listedSeconds != null &&
         lastEnd >= listedSeconds &&
-        lastEnd - listedSeconds <= 2;
-    final hasTail =
-        listedSeconds == null || (lastEnd < listedSeconds && !reachesListedEnd);
+        lastEnd - listedSeconds <= 2 &&
+        lastCut != null &&
+        ((lastCut['start'] == 0 && lastCut['end']! >= listedSeconds) ||
+            lastCut['start']! >= (listedSeconds * 3) ~/ 4);
 
-    if (!reachesListedEnd && hasTail) {
+    if (!reachesListedEnd) {
       children.add(
         ClippingAudioSource(
           child: source,
@@ -3086,6 +3098,23 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   Future<void> playAgain() async {
     if (!_advancingByItself &&
         mediaItem.valueOrNull?.extras?['isRadio'] != true) {
+      if (_currentLoadingIndex >= 0) {
+        final sourceTag = audioPlayer.sequenceState.currentSource?.tag;
+        String? sourceYtid;
+        if (sourceTag is MediaItem) {
+          sourceYtid = sourceTag.extras?['ytid']?.toString();
+        }
+        if (sourceYtid != null && sourceYtid.isNotEmpty) {
+          final sourceIndex = _queueList.indexWhere(
+            (song) => song['ytid']?.toString() == sourceYtid,
+          );
+          if (sourceIndex >= 0 && sourceIndex != _currentLoadingIndex) {
+            await _playFromQueue(sourceIndex);
+            return;
+          }
+        }
+      }
+
       // Replaying the ended song replaces its advance: load that
       // entry again, wherever the queue put it, instead of seeking
       // the hidden source.

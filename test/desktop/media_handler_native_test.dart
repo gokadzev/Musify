@@ -300,6 +300,56 @@ void main() {
         expect(handler.mediaItem.value!.title, 'second');
       });
 
+      test('queue selection replaces an automatic advance', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final advance = handler.skipToNext();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.skipToSong(0);
+        handler.releaseSource.complete();
+        await advance;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.currentQueueIndex, 0);
+        expect(handler.mediaItem.value!.title, 'first');
+      });
+
+      test('replay replaces a pending automatic advance', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final advance = handler.skipToNext();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.playAgain();
+        handler.releaseSource.complete();
+        await advance;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.currentQueueIndex, 0);
+        expect(handler.mediaItem.value!.title, 'first');
+      });
+
+      test('Next at queue end cancels a pending advance', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        unawaited(handler.skipToSong(1));
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        unawaited(handler.skipToNext());
+        handler.releaseSource.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+
+        expect(handler.audioPlayer.playing, false);
+        expect(handler.currentQueueIndex, 1);
+      });
+
       test('paused repeat-all wraps without playing', () async {
         repeatNotifier.value = AudioServiceRepeatMode.all;
         await navigate('Next');

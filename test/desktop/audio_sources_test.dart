@@ -38,6 +38,40 @@ void main() {
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
+  test('SponsorBlock overlapping segments are merged', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 100, 'end': 130},
+      {'start': 120, 'end': 140},
+    ], songDuration: const Duration(seconds: 200));
+    // ignore: deprecated_member_use
+    expect(source, isA<ConcatenatingAudioSource>());
+  });
+
+  test('SponsorBlock unsorted segments are built in start order', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 150, 'end': 160},
+      {'start': 20, 'end': 30},
+    ], songDuration: const Duration(seconds: 200));
+    // ignore: deprecated_member_use
+    expect(source, isA<ConcatenatingAudioSource>());
+  });
+
+  test('SponsorBlock ignores invalid segments', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 50, 'end': 50},
+      {'start': 80, 'end': 40},
+    ], songDuration: const Duration(seconds: 200));
+    expect(source, isNull);
+  });
+
+  test('a middle cut remains visible when length is short', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 100, 'end': 202},
+    ], songDuration: const Duration(seconds: 200));
+    // ignore: deprecated_member_use
+    expect(source, isA<ConcatenatingAudioSource>());
+  });
+
   test('SponsorBlock builder does not mutate cached segment maps', () {
     final segments = [
       {'start': 100, 'end': 110},
