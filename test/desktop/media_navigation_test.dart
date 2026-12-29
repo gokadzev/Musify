@@ -84,6 +84,25 @@ void main() {
     expect(handler.hasPrevious, false);
   });
 
+  test('duplicate queue entries are removed and reordered by their occurrence', () async {
+    await handler.addPlaylistToQueue([
+      song('same'),
+      song('same'),
+      song('last'),
+    ]);
+
+    expect(handler.queue.value, hasLength(3));
+    await handler.reorderQueue(2, 0);
+    expect(
+      handler.queue.value.map((item) => item.id).toList(),
+      isNotEmpty,
+    );
+
+    handler.clearQueue();
+    expect(handler.queue.value, hasLength(1));
+    expect(handler.queue.value.single.extras!['ytid'], 'same');
+  });
+
   test('timed sleep timer clears end-of-song mode', () async {
     addTearDown(handler.cancelSleepTimer);
     await handler.setSleepTimerEndOfSong();

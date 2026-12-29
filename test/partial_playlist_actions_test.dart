@@ -5,6 +5,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/io_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/widgets/playlist_page/add_to_playlist_button.dart';
@@ -21,6 +22,7 @@ void main() {
     directory = await Directory.systemTemp.createTemp(
       'musify_partial_playlist',
     );
+    applicationDirPath = directory.path;
     Hive.init(directory.path);
     for (final name in ['user', 'userNoBackup', 'settings', 'cache']) {
       await Hive.openBox(name);
@@ -276,5 +278,40 @@ void main() {
       offlinePlaylistService.isPlaylistDownloaded('changed-download'),
       isFalse,
     );
+  });
+
+  test('removing an offline playlist keeps songs shared by another playlist', () async {
+    userOfflineSongs.value = [
+      {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
+      {'ytid': 'shared', 'audioPath': '/shared', 'artworkPath': '/shared.jpg'},
+    ];
+    offlinePlaylistService.offlinePlaylists.value = [
+      {
+        'ytid': 'playlist-a',
+        'list': [
+          {'ytid': 'first'},
+          {'ytid': 'shared'},
+        ],
+      },
+      {
+        'ytid': 'playlist-b',
+        'list': [
+          {'ytid': 'shared'},
+        ],
+      },
+    ];
+    addTearDown(() {
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    await offlinePlaylistService.removeOfflinePlaylist('playlist-a');
+
+    expect(
+      offlinePlaylistService.offlinePlaylists.value
+          .map((playlist) => playlist['ytid']),
+      ['playlist-b'],
+    );
+    expect(userOfflineSongs.value.map((song) => song['ytid']), ['shared']);
   });
 }
