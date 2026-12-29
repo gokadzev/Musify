@@ -261,6 +261,45 @@ void main() {
         expect(handler.audioPlayer.playing, true);
       });
 
+      test('pause during an automatic advance stays paused', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final advance = handler.skipToNext();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.pause();
+        handler.releaseSource.complete();
+        await advance;
+
+        await waitFor(
+          () =>
+              handler.audioPlayer.processingState == ProcessingState.ready &&
+              !handler.audioPlayer.playing,
+        );
+        expect(handler.currentQueueIndex, 1);
+        expect(handler.mediaItem.value!.title, 'second');
+      });
+
+      test('play during an automatic advance starts the loaded song', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.pause();
+        delaySource('second');
+        final advance = handler.skipToNext();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.play();
+        handler.releaseSource.complete();
+        await advance;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.currentQueueIndex, 1);
+        expect(handler.mediaItem.value!.title, 'second');
+      });
+
       test('paused repeat-all wraps without playing', () async {
         repeatNotifier.value = AudioServiceRepeatMode.all;
         await navigate('Next');
