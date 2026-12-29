@@ -111,7 +111,7 @@
   "externalRecommendationsDescription": "Використовуйте зовнішній алгоритм для рекомендацій замість власного Musify.",
   "failedPlayingRadio": "Не вдалося відтворити радіостанцію",
   "failedToLoadPlaylist": "Не вдалося завантажити плейлист",
-  "partialPlaylistWarning": "This playlist could not be fully loaded. Some songs may be missing. Continue anyway?",
+  "partialPlaylistWarning": "Не вдалося повністю завантажити цей список відтворення. Деякі пісні можуть бути відсутні. Все одно продовжити?",
   "fieldsNotEmpty": "Усі поля мають бути заповнені",
   "folderAlreadyExists": "Тека з таким ім'ям вже існує",
   "folderDeleted": "Теку успішно видалено",
