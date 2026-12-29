@@ -111,7 +111,7 @@
   "externalRecommendationsDescription": "Использовать внешний алгоритм рекомендаций вместо алгоритма Musify.",
   "failedPlayingRadio": "Не удалось проиграть радиостанцию",
   "failedToLoadPlaylist": "Не удалось загрузить плейлист",
-  "partialPlaylistWarning": "This playlist could not be fully loaded. Some songs may be missing. Continue anyway?",
+  "partialPlaylistWarning": "Не удалось полностью загрузить этот плейлист. Некоторые песни могут отсутствовать. Продолжить в любом случае?",
   "fieldsNotEmpty": "Все поля должны быть заполнены",
   "folderAlreadyExists": "Папка с таким названием уже существует",
   "folderDeleted": "Папка успешно удалена",
