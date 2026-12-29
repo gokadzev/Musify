@@ -302,6 +302,24 @@ void main() {
         expect(handler.mediaItem.value!.title, 'second');
       });
 
+      test('latest play choice wins during a queue load', () async {
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.pause();
+        await handler.play();
+        await handler.pause();
+        handler.releaseSource.complete();
+        await pending;
+
+        expect(handler.mediaItem.value!.title, 'second');
+        expect(handler.audioPlayer.playing, false);
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+      });
+
       test('queue selection replaces an automatic advance', () async {
         await handler.play();
         await waitFor(() => handler.audioPlayer.playing);
@@ -581,6 +599,26 @@ void main() {
         );
       });
 
+      test('pause during a direct song load remains in effect', () async {
+        delaySource('pending');
+        final song = handler.playSong({
+          'ytid': 'pending',
+          'title': 'Pending song',
+          'artist': 'Native test',
+          'audioPath': wav.path,
+          'isLive': false,
+        });
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.pause();
+        handler.releaseSource.complete();
+
+        expect(await song, true);
+        expect(handler.mediaItem.value!.title, 'Pending song');
+        expect(handler.audioPlayer.playing, false);
+      });
+
       test('a queue song supersedes a direct song while it resolves', () async {
         const id = 'pending0002';
         final delayed = delayManifest(id);
@@ -691,6 +729,20 @@ void main() {
               .title,
           'first',
         );
+      });
+
+      test('pause during a radio load remains in effect', () async {
+        delaySource('station');
+        final radio = playTestRadio();
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+        await handler.pause();
+        handler.releaseSource.complete();
+
+        expect(await radio, true);
+        expect(handler.mediaItem.value!.title, 'Radio station');
+        expect(handler.audioPlayer.playing, false);
       });
 
       test('enabling listening stats tracks the playing shared song', () async {
