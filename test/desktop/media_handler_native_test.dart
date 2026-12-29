@@ -23,6 +23,7 @@ import '../support/audio_fixture.dart';
 
 class _DelayedAudioHandler extends MusifyAudioHandler {
   String? delayedSongId;
+  String? invalidSourceSongId;
   final sourceRequested = Completer<void>();
   final releaseSource = Completer<void>();
 
@@ -33,6 +34,7 @@ class _DelayedAudioHandler extends MusifyAudioHandler {
     bool isOffline, {
     Map<String, String>? headers,
   }) async {
+    if (song['ytid'] == invalidSourceSongId) return null;
     if (song['ytid'] == delayedSongId) {
       sourceRequested.complete();
       await releaseSource.future;
@@ -400,7 +402,7 @@ void main() {
         repeatNotifier.value = AudioServiceRepeatMode.one;
         await handler.play();
         await waitFor(() => handler.audioPlayer.playing);
-        await handler.seek(const Duration(seconds: 19));
+        await handler.seek(const Duration(milliseconds: 19500));
         await waitFor(
           () =>
               handler.audioPlayer.processingState == ProcessingState.ready &&
@@ -475,6 +477,85 @@ void main() {
 
         await waitFor(() => handler.audioPlayer.playing);
         expect(handler.mediaItem.value!.title, 'second');
+      });
+
+      test('removing a pending loading entry cancels its load', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        await handler.removeFromQueue(1);
+        handler.releaseSource.complete();
+        await pending;
+
+        expect(handler.mediaItem.value!.title, 'first');
+        expect(handler.currentQueueIndex, 0);
+      });
+
+      test('reordering a pending loading entry follows it', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        await handler.reorderQueue(1, 0);
+        handler.releaseSource.complete();
+        await pending;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'second');
+        expect(handler.currentQueueIndex, 0);
+      });
+
+      test('repeat-all at queue end wraps to the first song', () async {
+        repeatNotifier.value = AudioServiceRepeatMode.all;
+        await handler.skipToSong(1);
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.seek(const Duration(seconds: 19));
+        await waitFor(() => handler.currentQueueIndex == 0);
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'first');
+      });
+
+      test('replay while loading retains the current source', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.pause();
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        await handler.playAgain();
+        handler.releaseSource.complete();
+        await pending;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'first');
+      });
+
+      test('invalid source leaves the queue on the failed song', () async {
+        handler.invalidSourceSongId = 'broken';
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        final success = await handler.playSong({
+          'ytid': 'broken',
+          'title': 'broken',
+          'artist': 'Native test',
+          'audioPath': wav.path,
+          'isLive': false,
+        });
+
+        expect(success, false);
+        expect(handler.mediaItem.value!.title, 'broken');
       });
 
       test('stop cancels a direct song while its stream resolves', () async {
@@ -781,6 +862,19 @@ void main() {
         )!;
         expect(stats['totalSeconds'], 0);
         expect(stats['songs'] as Map, isEmpty);
+      });
+
+      test('end-of-song sleep timer stops after the current track', () async {
+        addTearDown(handler.cancelSleepTimer);
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.setSleepTimerEndOfSong();
+        await handler.seek(const Duration(seconds: 19));
+        await waitFor(
+          () =>
+              !handler.audioPlayer.playing && sleepTimerNotifier.value == null,
+        );
+        expect(handler.currentQueueIndex, 0);
       });
 
       test('timed sleep timer replaces end-of-song mode', () async {
