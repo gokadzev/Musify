@@ -291,6 +291,21 @@ const _localSyncSettings = [
   'localSyncLastSyncedAt',
 ];
 
+const _libraryBoxes = ['user', 'settings'];
+
+/// Marks a replace-restore that has not committed yet, next to the boxes.
+///
+/// Both restored files are staged as `.restore.tmp` first, then this file
+/// is written, and only then are the live files swapped, each original
+/// kept as `.restore.bak`. Deleting this file is the commit point, after
+/// both boxes are installed and this device's sync settings are put back.
+/// A crash before that leaves it behind and startup rolls both boxes back
+/// to their `.restore.bak` originals (a box without one was not swapped
+/// yet), so the library is never left empty or half restored. Its content
+/// is `1` when the sync restore marker was already pending before this
+/// restore, so rolling back knows whether that marker is its own to clear.
+const _restorePendingName = 'backup-restore.pending';
+
 @visibleForTesting
 Future<void> Function(String stage)? restoreFault;
 
@@ -363,9 +378,14 @@ Future<({String message, bool success})> restoreData(
     );
   }
 
-  final restoredBoxes = <String>[];
+  final restoreDir = File(boxPaths[boxNames.first]!).parent.path;
   var replacementStarted = false;
+  var staged = false;
+  var syncMarked = false;
   var restoreMarkerWasPending = false;
+  var pendingWritten = false;
+  var committed = false;
+  var recoveryPending = false;
   final settings = Hive.box('settings');
   final localSyncSettings = {
     for (final key in _localSyncSettings)
@@ -373,12 +393,21 @@ Future<({String message, bool success})> restoreData(
   };
   try {
     // Validate before closing live boxes; recovery must never turn a corrupt
-    // backup into an apparently valid empty library.
+    // backup into an apparently valid empty library. An empty settings
+    // file is a valid backup and passes as empty content.
     for (final boxName in boxNames) {
       if (boxName == 'user' && backupBytes[boxName]!.isEmpty) {
         throw const FormatException('Empty backup: user');
       }
       await validateHiveBackup(boxName, backupBytes[boxName]!);
+    }
+    if (await File('$restoreDir/$_restorePendingName').exists()) {
+      // A previous restore never finished; starting another one would mix
+      // the two. Startup recovery settles it before anything is opened.
+      throw StateError(
+        'A previous backup restore has not finished; restart the app so '
+        'startup recovery can settle it before restoring again.',
+      );
     }
     for (final boxName in boxNames) {
       if (Hive.isBoxOpen(boxName)) {
@@ -390,88 +419,129 @@ Future<({String message, bool success})> restoreData(
       }
     }
 
-    // Persistent before the first swap: a crash after this point leaves the
-    // marker for startup to reconcile, instead of a restored library being
-    // synced against the old baseline as deletions. If writing it fails,
-    // the restore aborts here, before anything was replaced.
+    // Stage both restored files before touching either live file, so a
+    // crash can never leave one box restored and the other without its
+    // staged copy beside it. A `.restore.bak` still here is a leftover of
+    // a committed restore (an uncommitted one keeps the pending file,
+    // checked above). It must be gone before the pending file is
+    // written: if it cannot be deleted, aborting now leaves the live
+    // files untouched, while pressing on would fail the swap rename
+    // onto it and rollback would mistake the stale copy for the
+    // original and install it over the live library.
+    for (final boxName in boxNames) {
+      staged = true;
+      await _deleteStaleRestoreBackup(File('${boxPaths[boxName]}.restore.bak'));
+      await File('${boxPaths[boxName]}.restore.tmp')
+          .writeAsBytes(backupBytes[boxName]!, flush: true);
+      await restoreFault?.call('staged:$boxName');
+    }
+
+    // Persistent before the first swap: a crash after this point leaves
+    // the sync marker for startup to reconcile, instead of a restored
+    // library being synced against the old baseline as deletions. If
+    // writing either marker fails, the restore aborts before anything
+    // was replaced.
     restoreMarkerWasPending = await markStorageRestorePending();
+    syncMarked = true;
+    await restoreFault?.call('marker');
+    // Set before writing, so a write that fails halfway still rolls
+    // back through the pending file it may have created.
+    pendingWritten = true;
+    await File('$restoreDir/$_restorePendingName')
+        .writeAsString(restoreMarkerWasPending ? '1' : '0', flush: true);
+    await restoreFault?.call('pending');
+
     for (final boxName in boxNames) {
       replacementStarted = true;
       onStorageChanged?.call(true);
-      await _replaceHiveFile(boxPaths[boxName]!, backupBytes[boxName]!);
-      restoredBoxes.add(boxName);
+      await _swapStagedBox(boxPaths[boxName]!, boxName);
       await restoreFault?.call('restored:$boxName');
       logger.log('Restored $boxName');
     }
 
-    // The marker stays until the caller resumes sync and forgets the
+    // Put this device's sync settings back before committing, so a crash
+    // here still rolls back to the original settings instead of leaving
+    // the other device's sync preferences in place.
+    final restoredSettings = await Hive.openBox('settings');
+    for (final key in _localSyncSettings) {
+      localSyncSettings.containsKey(key)
+          ? await restoredSettings.put(key, localSyncSettings[key])
+          : await restoredSettings.delete(key);
+    }
+    await restoredSettings.flush();
+    await restoreFault?.call('deviceSettingsApplied');
+
+    // Deleting the pending file commits the restore. The `.restore.bak`
+    // originals are removed afterwards; a crash in between leaves them
+    // beside the restored files, which startup cleans up.
+    await restoreFault?.call('pendingRemoval');
+    await File('$restoreDir/$_restorePendingName').delete();
+    committed = true;
+    await restoreFault?.call('committed');
+    for (final boxName in boxNames) {
+      await _deleteQuietly(File('${boxPaths[boxName]}.restore.bak'));
+    }
+    await restoreFault?.call('cleaned');
+
+    // The sync marker stays until the caller resumes sync and forgets the
     // baseline; a crash before that is reconciled at startup.
     return (message: '${context.l10n!.restoredSuccess}!', success: true);
   } catch (e, stackTrace) {
     logger.log('Restore error', error: e, stackTrace: stackTrace);
-    for (final boxName in restoredBoxes.reversed) {
+    if (!committed) {
       try {
-        await restoreFault?.call('rollback:$boxName');
-        await _replaceHiveFile(boxPaths[boxName]!, originalBytes[boxName]!);
+        // The settings box may be open with the restored values in
+        // memory; rolling the files back under it would leave the app
+        // reading and later writing them over the original file.
+        for (final boxName in boxNames) {
+          if (Hive.isBoxOpen(boxName)) await Hive.box(boxName).close();
+        }
+        if (pendingWritten) {
+          await _rollbackPendingRestore(restoreDir);
+        } else if (staged) {
+          // Never marked pending, so never swapped: the live files are
+          // untouched and the staged copies are this attempt's alone.
+          for (final boxName in boxNames) {
+            await _deleteQuietly(File('${boxPaths[boxName]}.restore.tmp'));
+          }
+          if (syncMarked && !restoreMarkerWasPending) {
+            await clearStorageRestorePending();
+          }
+        }
       } catch (rollbackError, rollbackStackTrace) {
         logger.log(
-          'Failed to roll back $boxName after restore error',
+          'Failed to roll back the restore; keeping it pending for '
+          'startup recovery and leaving the boxes closed',
           error: rollbackError,
           stackTrace: rollbackStackTrace,
         );
+        recoveryPending = true;
+        for (final boxName in boxNames) {
+          try {
+            if (Hive.isBoxOpen(boxName)) await Hive.box(boxName).close();
+          } catch (_) {}
+        }
       }
     }
     if (replacementStarted) {
-      var unchanged = true;
-      for (final boxName in boxNames) {
-        try {
-          final actual = await File(boxPaths[boxName]!).readAsBytes();
-          final original = originalBytes[boxName]!;
-          if (actual.length != original.length) {
-            unchanged = false;
-            break;
-          }
-          for (var i = 0; i < actual.length; i++) {
-            if (actual[i] != original[i]) {
-              unchanged = false;
-              break;
-            }
-          }
-          if (!unchanged) break;
-        } catch (_) {
-          unchanged = false;
-          break;
-        }
-      }
-      onStorageChanged?.call(!unchanged);
-      // Rolled back to the exact original files: the baseline still
-      // describes the library, so this attempt's marker can go. A marker
-      // that was already pending, or a library that did change, stays for
-      // the resume/startup reconciliation that forgets the baseline.
-      if (unchanged && !restoreMarkerWasPending) {
-        try {
-          await clearStorageRestorePending();
-        } catch (clearError, clearStackTrace) {
-          logger.log(
-            'Failed to clear the restore marker after rollback',
-            error: clearError,
-            stackTrace: clearStackTrace,
-          );
-        }
-      }
+      onStorageChanged?.call(!await _boxesUnchanged(boxPaths, originalBytes));
     }
     return (message: '${context.l10n!.restoreError}: $e', success: false);
   } finally {
     for (final boxName in boxNames) {
       try {
-        final box = await _openBox(boxName);
-        if (boxName == 'settings' && restoredBoxes.contains(boxName)) {
-          for (final key in _localSyncSettings) {
-            localSyncSettings.containsKey(key)
-                ? await box.put(key, localSyncSettings[key])
-                : await box.delete(key);
-          }
+        if (recoveryPending) {
+          logger.log('Not reopening $boxName until startup recovery');
+          continue;
         }
+        if (!Hive.isBoxOpen(boxName) &&
+            !await File(boxPaths[boxName]!).exists()) {
+          // Opening it would create a fresh empty box beside the copies
+          // startup recovery still needs.
+          logger.log('Not reopening missing box $boxName after restore');
+          continue;
+        }
+        await _openBox(boxName);
       } catch (e, stackTrace) {
         logger.log(
           'Failed to reopen box $boxName',
@@ -494,7 +564,21 @@ Future<void> validateHiveBackup(String boxName, Uint8List bytes) async {
 Future<Map<String, dynamic>> _decodeHiveBackup(
   String boxName,
   Uint8List bytes,
-) => Isolate.run(() {
+) async {
+  final values = await Isolate.run(() => _parseHiveFrames(boxName, bytes));
+  if (boxName == 'user' && values.isEmpty) {
+    throw const FormatException('Empty backup: user');
+  }
+  return {
+    for (final entry in values.entries)
+      if (entry.key is String) entry.key as String: entry.value,
+  };
+}
+
+/// Every frame of a Hive box file, applied in order. Throws on a truncated
+/// or corrupt frame instead of recovering what is readable, so callers can
+/// tell a whole file from a cut-off one.
+Map<Object, dynamic> _parseHiveFrames(String boxName, Uint8List bytes) {
   final reader = BinaryReaderImpl(bytes, HiveImpl());
   final values = <Object, dynamic>{};
   while (reader.availableBytes > 0) {
@@ -506,32 +590,311 @@ Future<Map<String, dynamic>> _decodeHiveBackup(
       values[frame.key] = frame.value;
     }
   }
-  if (boxName == 'user' && values.isEmpty) {
-    throw const FormatException('Empty backup: user');
-  }
-  return {
-    for (final entry in values.entries)
-      if (entry.key is String) entry.key as String: entry.value,
-  };
-});
+  return values;
+}
 
-Future<void> _replaceHiveFile(String targetPath, Uint8List bytes) async {
-  final targetFile = File(targetPath);
-  final temporaryFile = File('$targetPath.restore.tmp');
-  final backupFile = File('$targetPath.restore.bak');
-
-  await temporaryFile.writeAsBytes(bytes, flush: true);
-  if (await backupFile.exists()) await backupFile.delete();
-
-  try {
-    if (await targetFile.exists()) await targetFile.rename(backupFile.path);
-    await temporaryFile.rename(targetPath);
-    if (await backupFile.exists()) await backupFile.delete();
-  } catch (_) {
-    if (await temporaryFile.exists()) await temporaryFile.delete();
-    if (!await targetFile.exists() && await backupFile.exists()) {
-      await backupFile.rename(targetPath);
+Future<bool> _boxesUnchanged(
+  Map<String, String> boxPaths,
+  Map<String, Uint8List> originalBytes,
+) async {
+  for (final entry in boxPaths.entries) {
+    try {
+      final actual = await File(entry.value).readAsBytes();
+      final original = originalBytes[entry.key]!;
+      if (actual.length != original.length) return false;
+      for (var i = 0; i < actual.length; i++) {
+        if (actual[i] != original[i]) return false;
+      }
+    } catch (_) {
+      return false;
     }
-    rethrow;
+  }
+  return true;
+}
+
+Future<void> _deleteQuietly(File file) async {
+  try {
+    if (await file.exists()) await file.delete();
+  } catch (e, stackTrace) {
+    logger.log(
+      'Failed to delete ${file.path}',
+      error: e,
+      stackTrace: stackTrace,
+    );
+  }
+}
+
+/// Deletes a leftover `.restore.bak`, throwing when it cannot. Unlike
+/// [_deleteQuietly] this is not best-effort: a stale copy that survives
+/// into the swap is indistinguishable from this restore's original, so
+/// the restore must not start while one is in the way. The entity type
+/// is checked rather than [File.exists], which is false for a directory
+/// or a broken link sitting at that path.
+Future<void> _deleteStaleRestoreBackup(File file) async {
+  if (await FileSystemEntity.type(file.path, followLinks: false) ==
+      FileSystemEntityType.notFound) {
+    return;
+  }
+  await file.delete();
+  if (await FileSystemEntity.type(file.path, followLinks: false) !=
+      FileSystemEntityType.notFound) {
+    throw StateError(
+      'Could not remove the leftover restore copy at ${file.path}; '
+      'the restore was not started.',
+    );
+  }
+}
+
+/// Renames the live file aside and the staged file into its place. The
+/// `.restore.bak` original is kept until the restore commits or rolls
+/// back; deleting it here is what used to leave a crash with one box
+/// restored and the other unrestorable.
+Future<void> _swapStagedBox(String targetPath, String boxName) async {
+  // Staging already removed any leftover copy, so one here did not come
+  // from this restore. Refuse to rename onto it rather than let
+  // rollback read it back as the original.
+  if (await FileSystemEntity.type(
+        '$targetPath.restore.bak',
+        followLinks: false,
+      ) !=
+      FileSystemEntityType.notFound) {
+    throw StateError(
+      'A leftover restore copy is in the way at '
+      '$targetPath.restore.bak; the $boxName file was not replaced.',
+    );
+  }
+  await File(targetPath).rename('$targetPath.restore.bak');
+  await restoreFault?.call('bakMoved:$boxName');
+  await File('$targetPath.restore.tmp').rename(targetPath);
+}
+
+/// Settles a backup restore that did not commit, before the boxes open.
+///
+/// With the pending file present, both boxes roll back to their original
+/// files. Without it, only the states older builds could leave are
+/// settled: a missing box file gets a valid copy back (an empty staged
+/// settings file is a valid backup and is installed as such), and copies
+/// beside a whole live file are leftovers of a finished or never-started
+/// restore and are removed.
+///
+/// Throws when no consistent state can be reached. The caller must then
+/// not open the boxes: opening one would create a fresh empty file beside
+/// the copies and skip recovery on every later launch. Everything is left
+/// untouched so the next launch can retry.
+///
+/// Returns whether a rollback left this restore's sync marker still to
+/// clear. That only happens with [clearSyncMarker] off, for callers that
+/// cannot open the marker's box yet; leaving the marker costs a baseline
+/// reconciliation, never data.
+Future<bool> recoverInterruptedRestore(
+  String directoryPath, {
+  bool clearSyncMarker = true,
+}) async {
+  if (await File('$directoryPath/$_restorePendingName').exists()) {
+    return _rollbackPendingRestore(
+      directoryPath,
+      clearSyncMarker: clearSyncMarker,
+    );
+  }
+  for (final boxName in _libraryBoxes) {
+    await _recoverLeftoverBox(directoryPath, boxName);
+  }
+  return false;
+}
+
+/// Settles an interrupted restore in both storage locations before the
+/// storage migration moves any box file between them.
+///
+/// Migration renames and replaces live files, so running it first would
+/// move a half-restored pair, strand the pending file and copies in the
+/// old folder, or let rollback delete the migrated library and install
+/// the pre-restore original over it. The old folder is only settled when
+/// its boxes are about to move or a pending restore is waiting there, so
+/// an unrelated folder is not touched on an ordinary launch. The sync
+/// marker is not cleared here: its box may itself be about to move, and
+/// opening it now would create it in the new folder before migration.
+/// The caller clears it afterwards when no migration happened, and
+/// otherwise leaves it for a baseline reconciliation.
+Future<bool> recoverInterruptedRestoreBeforeMigration({
+  required String oldDir,
+  required String newDir,
+  required bool migrationNeeded,
+}) async {
+  var markerClearOwed = await recoverInterruptedRestore(
+    newDir,
+    clearSyncMarker: false,
+  );
+  if (oldDir != newDir &&
+      (migrationNeeded ||
+          await File('$oldDir/$_restorePendingName').exists())) {
+    markerClearOwed =
+        await recoverInterruptedRestore(oldDir, clearSyncMarker: false) ||
+        markerClearOwed;
+  }
+  return markerClearOwed;
+}
+
+/// Rolls every box back to its `.restore.bak` original, then removes the
+/// pending file. Idempotent: a crash during rollback leaves the pending
+/// file and enough copies for the next launch to roll back again.
+Future<bool> _rollbackPendingRestore(
+  String directoryPath, {
+  bool clearSyncMarker = true,
+}) async {
+  final pendingFile = File('$directoryPath/$_restorePendingName');
+  // A torn or missing pending file reads as '0': clearing the sync
+  // marker then only costs a baseline reconciliation.
+  final pendingBytes = await pendingFile.exists()
+      ? await pendingFile.readAsBytes()
+      : const <int>[];
+  final markerWasPending =
+      pendingBytes.isNotEmpty && pendingBytes.first == 0x31;
+  // Check every box can roll back before changing any of them, so a
+  // state that cannot be settled is left exactly as found.
+  for (final boxName in _libraryBoxes) {
+    final liveFile = File('$directoryPath/$boxName.hive');
+    final backupFile = File('${liveFile.path}.restore.bak');
+    if (await backupFile.exists()) {
+      if (!await _isWholeHiveFile(boxName, backupFile)) {
+        throw StateError(
+          'The original $boxName copy is damaged; the library files '
+          'were left untouched.',
+        );
+      }
+    } else if (!await liveFile.exists()) {
+      throw StateError(
+        'The $boxName file and its original copy are both gone; the '
+        'library files were left untouched.',
+      );
+    }
+  }
+  for (final boxName in _libraryBoxes.reversed) {
+    await restoreFault?.call('rollback:$boxName');
+    final liveFile = File('$directoryPath/$boxName.hive');
+    final backupFile = File('${liveFile.path}.restore.bak');
+    if (await backupFile.exists()) {
+      if (await liveFile.exists()) await liveFile.delete();
+      await backupFile.rename(liveFile.path);
+    }
+    await _deleteQuietly(File('${liveFile.path}.restore.tmp'));
+  }
+  var markerClearOwed = false;
+  if (!markerWasPending) {
+    if (!clearSyncMarker) {
+      markerClearOwed = true;
+    } else {
+      // Back on the exact original files, the sync baseline still
+      // describes the library, so this attempt's marker can go. Failing
+      // to clear it only costs a baseline reconciliation, never data,
+      // so it must not block startup.
+      try {
+        await clearStorageRestorePending();
+      } catch (e, stackTrace) {
+        logger.log(
+          'Failed to clear the restore marker after rollback',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
+  if (await pendingFile.exists()) await pendingFile.delete();
+  logger.log('Rolled back an interrupted backup restore');
+  return markerClearOwed;
+}
+
+/// Settles one box left by a build without a pending file.
+Future<void> _recoverLeftoverBox(String directoryPath, String boxName) async {
+  final liveFile = File('$directoryPath/$boxName.hive');
+  final temporaryFile = File('${liveFile.path}.restore.tmp');
+  final backupFile = File('${liveFile.path}.restore.bak');
+  final liveExists = await liveFile.exists();
+  final hasTemporary = await temporaryFile.exists();
+  final hasBackup = await backupFile.exists();
+  if (!hasTemporary && !hasBackup) return;
+
+  if (liveExists && await liveFile.length() > 0) {
+    if (!await _isWholeHiveFile(boxName, liveFile)) {
+      // The live file is not whole and the copies beside it may be the
+      // only rescue; keep everything and let startup stop.
+      throw StateError(
+        'The $boxName file is damaged and restore copies are beside it; '
+        'nothing was overwritten.',
+      );
+    }
+    // A whole live file with copies beside it: the restore either
+    // committed or never started swapping this box, so they are
+    // leftovers.
+    await _deleteQuietly(temporaryFile);
+    await _deleteQuietly(backupFile);
+    return;
+  }
+
+  // The live file is missing, or the zero-byte file an earlier startup
+  // created by opening the missing box.
+  if (liveExists && hasTemporary && !hasBackup) {
+    // Staging writes the staged copy before the swap renames the live
+    // file aside, so this restore never swapped this box and the empty
+    // file is the original. Installing the staged copy would mix the
+    // pair, so it is a leftover.
+    await _deleteQuietly(temporaryFile);
+    return;
+  }
+  if (liveExists && boxName == 'settings' && hasBackup && !hasTemporary) {
+    // A zero-byte settings file with only the original beside it is an
+    // installed empty backup whose cleanup was interrupted, not a
+    // missing box: the original is the leftover. An empty user backup
+    // is rejected before any swap, so a zero-byte user file instead
+    // recovers its original below.
+    await _deleteQuietly(backupFile);
+    return;
+  }
+  // Prefer the staged copy, completing the restore this box was in the
+  // middle of; fall back to the original when the staged copy is not a
+  // valid backup.
+  if (hasTemporary && await _isRecoverableStaged(boxName, temporaryFile)) {
+    if (liveExists) await liveFile.delete();
+    await temporaryFile.rename(liveFile.path);
+    await _deleteQuietly(backupFile);
+    logger.log('Recovered $boxName from an interrupted restore (staged)');
+    return;
+  }
+  if (hasBackup && await _isWholeHiveFile(boxName, backupFile)) {
+    if (liveExists) await liveFile.delete();
+    await backupFile.rename(liveFile.path);
+    await _deleteQuietly(temporaryFile);
+    logger.log('Recovered $boxName from an interrupted restore (original)');
+    return;
+  }
+  throw StateError(
+    'The $boxName file is missing and its restore copies are not valid; '
+    'nothing was overwritten.',
+  );
+}
+
+/// Whether a staged copy is a backup worth installing: held to the same
+/// bar as the backup it came from, so an empty user library does not
+/// complete, while an empty settings file is a valid backup.
+Future<bool> _isRecoverableStaged(String boxName, File candidate) async {
+  try {
+    final bytes = await candidate.readAsBytes();
+    if (bytes.isEmpty) return boxName == 'settings';
+    await _decodeHiveBackup(boxName, bytes);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Whether a file is a whole Hive file, empty included: the library from
+/// before a restore may legitimately hold nothing anymore.
+Future<bool> _isWholeHiveFile(String boxName, File candidate) async {
+  try {
+    final bytes = await candidate.readAsBytes();
+    if (bytes.isEmpty) return true;
+    await Isolate.run(() => _parseHiveFrames(boxName, bytes));
+    return true;
+  } catch (_) {
+    return false;
   }
 }
