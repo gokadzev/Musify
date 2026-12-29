@@ -30,8 +30,8 @@ dependencies:
     sdk: flutter
   flutter_multicast_lock: ^1.2.1
   go_router: ^18.2.1
-  hive_ce: ^2.27.0
-  hive_ce_flutter: ^2.7.0
+  hive_ce: ^2.28.0
+  hive_ce_flutter: ^2.8.0
   html: ^0.15.8
   http: ^1.7.0
   intl: ^0.20.2
