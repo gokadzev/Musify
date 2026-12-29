@@ -387,6 +387,96 @@ void main() {
         expect(handler.audioPlayer.playing, true);
       });
 
+      test('automatic completion advances to the next song', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.seek(const Duration(seconds: 19));
+        await waitFor(() => handler.currentQueueIndex == 1);
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'second');
+      });
+
+      test('repeat-one replay completes the current song again', () async {
+        repeatNotifier.value = AudioServiceRepeatMode.one;
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        await handler.seek(const Duration(seconds: 19));
+        await waitFor(
+          () =>
+              handler.audioPlayer.processingState == ProcessingState.ready &&
+              handler.audioPlayer.position < const Duration(seconds: 2),
+        );
+        expect(handler.currentQueueIndex, 0);
+        expect(handler.mediaItem.value!.title, 'first');
+        expect(handler.audioPlayer.playing, true);
+      });
+
+      test('rapid completion events replace only one advance', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        handler
+          ..handleProcessingStateChangeForTesting(ProcessingState.completed)
+          ..handleProcessingStateChangeForTesting(ProcessingState.completed);
+        expect(handler.completionAdvancePendingForTesting, true);
+        final firstGeneration = handler.completionAdvanceGenerationForTesting;
+
+        handler
+          ..handleProcessingStateChangeForTesting(ProcessingState.ready)
+          ..handleProcessingStateChangeForTesting(ProcessingState.completed);
+
+        expect(
+          handler.completionAdvanceGenerationForTesting,
+          greaterThan(firstGeneration),
+        );
+        await handler.stop();
+      });
+
+      test('queue rebuild replaces a pending load', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        await handler.addPlaylistToQueue(
+          [
+            {
+              'ytid': 'rebuilt',
+              'title': 'rebuilt',
+              'artist': 'Native test',
+              'audioPath': wav.path,
+              'isLive': false,
+            },
+          ],
+          replace: true,
+          startIndex: 0,
+        );
+        handler.releaseSource.complete();
+        await pending;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'rebuilt');
+      });
+
+      test('shuffle follows a pending loading entry', () async {
+        await handler.play();
+        await waitFor(() => handler.audioPlayer.playing);
+        delaySource('second');
+        final pending = handler.skipToSong(1);
+        await handler.sourceRequested.future.timeout(
+          const Duration(seconds: 5),
+        );
+
+        await handler.shuffleQueue();
+        handler.releaseSource.complete();
+        await pending;
+
+        await waitFor(() => handler.audioPlayer.playing);
+        expect(handler.mediaItem.value!.title, 'second');
+      });
+
       test('stop cancels a direct song while its stream resolves', () async {
         const id = 'pending0001';
         final delayed = delayManifest(id);
