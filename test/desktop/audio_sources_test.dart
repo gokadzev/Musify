@@ -1,9 +1,56 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
 // ignore: implementation_imports
 import 'package:just_audio_media_kit/src/audio_sources.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:musify/services/audio_service.dart';
 
 void main() {
+  final uriSource = AudioSource.uri(Uri.parse('https://example.com/audio'));
+
+  test('SponsorBlock full-song cut falls back to the plain source', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 0, 'end': 200},
+    ], songDuration: const Duration(seconds: 200));
+    expect(source, isNull);
+  });
+
+  test('SponsorBlock outro cut does not append a tail clip', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 180, 'end': 200},
+    ], songDuration: const Duration(seconds: 200));
+    expect(source, isA<ClippingAudioSource>());
+  });
+
+  test('SponsorBlock middle cut keeps the tail', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 100, 'end': 110},
+    ], songDuration: const Duration(seconds: 200));
+    // ignore: deprecated_member_use
+    expect(source, isA<ConcatenatingAudioSource>());
+  });
+
+  test('SponsorBlock unknown duration keeps the existing tail', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 100, 'end': 110},
+    ]);
+    // ignore: deprecated_member_use
+    expect(source, isA<ConcatenatingAudioSource>());
+  });
+
+  test('SponsorBlock builder does not mutate cached segment maps', () {
+    final segments = [
+      {'start': 100, 'end': 110},
+      {'start': 20, 'end': 30},
+    ];
+    MusifyAudioHandler.buildSkippedAudioSource(
+      uriSource,
+      segments,
+      songDuration: const Duration(seconds: 200),
+    );
+    expect(segments.first['start'], 100);
+  });
+
   test('SponsorBlock clips survive the just_audio root playlist wrapper', () {
     final uri = ProgressiveAudioSourceMessage(
       id: 'song',
