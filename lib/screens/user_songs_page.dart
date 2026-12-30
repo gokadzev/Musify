@@ -23,13 +23,12 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
-import 'package:musify/main.dart' show logger, audioHandler;
+import 'package:musify/main.dart' show audioHandler;
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
-import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/utilities/song_filtering.dart';
 import 'package:musify/utilities/sort_utils.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
@@ -55,14 +54,6 @@ class _UserSongsPageState extends State<UserSongsPage> {
   final ValueNotifier<String> _searchQueryNotifier = ValueNotifier('');
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
-
-  List _getDisplayList(List songsList) {
-    var list = filterSongsByQuery(songsList, _searchQueryNotifier.value);
-    if (widget.page == 'offline') {
-      list = _sortOfflineSongsLocal(list, _getCurrentOfflineSortType());
-    }
-    return list;
-  }
 
   @override
   void initState() {
@@ -321,7 +312,6 @@ class _UserSongsPageState extends State<UserSongsPage> {
             : userRecentlyPlayed.value;
         final listKeyScope = 'user_song_${widget.page}';
         final isSearching = searchQuery.isNotEmpty;
-        final displayList = _getDisplayList(songsList);
         var sortedList = songsList;
         if (isOfflineSongs) {
           sortedList = _sortOfflineSongsLocal(
@@ -329,6 +319,10 @@ class _UserSongsPageState extends State<UserSongsPage> {
             _getCurrentOfflineSortType(),
           );
         }
+        final displayList = filterSongsByQueryWithIndices(
+          sortedList,
+          searchQuery,
+        );
         final playlist = {
           'ytid': '',
           'title': title,
@@ -351,13 +345,15 @@ class _UserSongsPageState extends State<UserSongsPage> {
               ? ValueKey(_getCurrentOfflineSortType())
               : null,
           delegate: SliverChildBuilderDelegate((context, index) {
-            final song = displayList[index];
+            final entry = displayList[index];
+            final song = entry.song;
             final borderRadius = getItemBorderRadius(index, displayList.length);
             return RepaintBoundary(
               key: listItemKey(listKeyScope, index, song),
               child: _buildSongBar(
                 song,
                 index,
+                entry.index,
                 borderRadius,
                 playlist,
                 isRecentSong: isRecentlyPlayed,
@@ -372,6 +368,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
   Widget _buildSongBar(
     Map song,
     int index,
+    int fullIndex,
     BorderRadius borderRadius,
     Map playlist, {
     bool isRecentSong = false,
@@ -383,18 +380,9 @@ class _UserSongsPageState extends State<UserSongsPage> {
       song,
       true,
       onPlay: () {
-        final fullIndex = PlaylistUtils.findSongIndexByYtid(
-          playlist,
-          song['ytid'],
-        );
-        if (fullIndex == -1) {
-          logger.log(
-            'Warning: Song ${song['ytid']} not found in full song list',
-          );
-        }
         audioHandler.playPlaylistSong(
           playlist: playlist,
-          songIndex: fullIndex != -1 ? fullIndex : index,
+          songIndex: fullIndex,
         );
       },
       borderRadius: borderRadius,

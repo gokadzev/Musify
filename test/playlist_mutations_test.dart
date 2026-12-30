@@ -4,10 +4,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
+import 'package:musify/main.dart' as app;
+import 'package:musify/screens/playlist_page.dart';
+import 'package:musify/screens/user_songs_page.dart';
+import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/playlist_utils.dart';
+import 'package:musify/widgets/song_bar.dart';
+
+class _RecordingAudioHandler extends Fake implements MusifyAudioHandler {
+  int? selectedIndex;
+  Map? selectedPlaylist;
+
+  @override
+  Future<void> playPlaylistSong({
+    Map<dynamic, dynamic>? playlist,
+    required int songIndex,
+    bool? shuffle,
+  }) async {
+    selectedIndex = songIndex;
+    selectedPlaylist = playlist;
+  }
+}
 
 void main() {
   late Directory directory;
@@ -178,6 +199,73 @@ void main() {
     expect(updateCustomPlaylist({'ytid': 'missing'}), isNull);
     expect(userCustomPlaylists.value, isEmpty);
     expect(userPlaylistFolders.value, same(folders));
+  });
+
+  testWidgets('song screens play the selected duplicate after filtering', (
+    tester,
+  ) async {
+    final handler = _RecordingAudioHandler();
+    app.audioHandler = handler;
+    final oldOfflineMode = offlineMode.value;
+    final oldPlaylistSort = playlistSortSetting;
+    final oldOfflineSort = offlineSortSetting;
+    offlineMode.value = true;
+    playlistSortSetting = 'title';
+    offlineSortSetting = 'title';
+    addTearDown(() {
+      offlineMode.value = oldOfflineMode;
+      playlistSortSetting = oldPlaylistSort;
+      offlineSortSetting = oldOfflineSort;
+      userOfflineSongs.value = [];
+    });
+
+    final duplicate = {'ytid': 'same', 'title': 'B Song', 'artist': 'Band'};
+    final songs = [
+      duplicate,
+      {'ytid': 'intro', 'title': 'A Intro', 'artist': 'Other'},
+      duplicate,
+    ];
+    userOfflineSongs.value = songs;
+    final playlist = {
+      'ytid': 'mix',
+      'title': 'Mix',
+      'source': 'user-created',
+      'list': songs,
+    };
+
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final screen in [
+      PlaylistPage(playlistData: playlist),
+      const UserSongsPage(page: 'offline'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: screen,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(SearchBar), 'band');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SongBar), findsNWidgets(2));
+      handler.selectedIndex = null;
+      await tester.tap(find.byType(SongBar).last);
+      expect(handler.selectedIndex, 2);
+      expect((handler.selectedPlaylist!['list'] as List)[2], same(duplicate));
+
+      await tester.enterText(find.byType(SearchBar), '');
+      await tester.pumpAndSettle();
+      expect(find.byType(SongBar), findsNWidgets(3));
+      handler.selectedIndex = null;
+      await tester.tap(find.byType(SongBar).last);
+      expect(handler.selectedIndex, 2);
+    }
   });
 
   test('playlist folder lifecycle moves and restores playlists', () {

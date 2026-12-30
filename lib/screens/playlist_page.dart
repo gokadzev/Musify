@@ -35,7 +35,6 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/flutter_toast.dart';
-import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/utilities/song_filtering.dart';
 import 'package:musify/utilities/sort_utils.dart';
 import 'package:musify/widgets/edit_playlist_dialog.dart';
@@ -104,11 +103,6 @@ class _PlaylistPageState extends State<PlaylistPage> {
   final ValueNotifier<String> _searchQueryNotifier = ValueNotifier('');
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
-
-  List _getSourceList(String searchQuery) {
-    final list = _playlist?['list'] as List? ?? [];
-    return filterSongsByQuery(list, searchQuery);
-  }
 
   bool get _isArtistCatalogFailed =>
       widget.isArtist && _playlist?['catalogStatus'] == 'failed';
@@ -212,19 +206,25 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ValueListenableBuilder<String>(
                       valueListenable: _searchQueryNotifier,
                       builder: (context, searchQuery, _) {
-                        final sourceList = _getSourceList(searchQuery);
+                        final sourceList = _playlist['list'] as List;
+                        final filtered = filterSongsByQueryWithIndices(
+                          sourceList,
+                          searchQuery,
+                        );
                         return SliverPadding(
                           padding: commonListViewBottomPadding,
                           sliver: SliverList.builder(
-                            itemCount: sourceList.length,
+                            itemCount: filtered.length,
                             itemBuilder: (context, index) {
                               final isRemovable =
                                   _playlist['source'] == 'user-created';
                               return _buildSongListItem(
-                                sourceList[index],
+                                filtered[index].song,
                                 index,
+                                filtered[index].index,
                                 isRemovable,
                                 sourceList,
+                                filtered.length,
                               );
                             },
                           ),
@@ -661,22 +661,15 @@ class _PlaylistPageState extends State<PlaylistPage> {
   Widget _buildSongListItem(
     Map song,
     int index,
+    int fullIndex,
     bool isRemovable,
     List sourceList,
+    int totalItems,
   ) {
-    final totalItems = sourceList.length;
     final borderRadius = getItemBorderRadius(index, totalItems);
     final isUserCreatedPlaylist = _playlist?['source'] == 'user-created';
     final playlistId = isUserCreatedPlaylist ? _playlist!['ytid'] : null;
     final isSearching = _searchQueryNotifier.value.isNotEmpty;
-    final fullIndex = isSearching
-        ? PlaylistUtils.findSongIndexByYtid(_playlist, song['ytid'])
-        : index;
-
-    if (isSearching && fullIndex == -1) {
-      logger.log('Warning: Song ${song['ytid']} not found in full playlist');
-    }
-
     return SongBar(
       song,
       true,
@@ -687,7 +680,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       onPlay: () {
         audioHandler.playPlaylistSong(
           playlist: _playlist,
-          songIndex: fullIndex != -1 ? fullIndex : index,
+          songIndex: fullIndex,
         );
       },
       borderRadius: borderRadius,

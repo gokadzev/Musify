@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musify/utilities/song_filtering.dart';
 import 'package:musify/utilities/sort_utils.dart';
 
 void main() {
@@ -57,5 +58,33 @@ void main() {
 
     expect(sorted.map((s) => s['ytid']), ['new', 'tie', 'old', 'missing']);
     expect(songs.map((s) => s['ytid']), ['old', 'missing', 'new', 'tie']);
+  });
+
+  test('filtering retains positions in the sorted list, including duplicates', () {
+    final duplicate = {'ytid': 'same', 'title': 'Alpha', 'artist': 'Band'};
+    final songs = [
+      duplicate,
+      {'ytid': 'other', 'title': 'Beta', 'artist': 'Other'},
+      duplicate,
+      {'ytid': 'same', 'title': 'Gamma', 'artist': 'Band'},
+    ];
+    final sorted = sortSongsByKey(songs, 'title');
+
+    final matches = filterSongsByQueryWithIndices(sorted, 'BaNd');
+    expect(matches.map((entry) => entry.index), [0, 1, 3]);
+    expect(matches.map((entry) => entry.song), [
+      sorted[0],
+      sorted[1],
+      sorted[3],
+    ]);
+    expect(filterSongsByQueryWithIndices(sorted, 'BETA').single.index, 2);
+    expect(filterSongsByQueryWithIndices(sorted, 'GAMMA').single.index, 3);
+    expect(filterSongsByQueryWithIndices(sorted, '').map((entry) => entry.index), [
+      0,
+      1,
+      2,
+      3,
+    ]);
+    expect(filterSongsByQueryWithIndices(sorted, 'missing'), isEmpty);
   });
 }
