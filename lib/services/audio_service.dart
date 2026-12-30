@@ -3021,9 +3021,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     final lastCut = mergedSegments.last;
     final reachesListedEnd =
         listedSeconds != null &&
-        lastEnd >= listedSeconds &&
-        lastEnd - listedSeconds <= 2 &&
-        ((lastCut['start'] == 0 && lastCut['end']! >= listedSeconds) ||
+        lastEnd == listedSeconds &&
+        (lastCut['start'] == 0 ||
             lastCut['start']! >= (listedSeconds * 3) ~/ 4);
 
     if (!reachesListedEnd) {

@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 // ignore: implementation_imports
@@ -26,7 +28,6 @@ void main() {
     final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 110},
     ], songDuration: const Duration(seconds: 200));
-    // ignore: deprecated_member_use
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
@@ -34,7 +35,6 @@ void main() {
     final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 110},
     ]);
-    // ignore: deprecated_member_use
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
@@ -43,7 +43,6 @@ void main() {
       {'start': 100, 'end': 130},
       {'start': 120, 'end': 140},
     ], songDuration: const Duration(seconds: 200));
-    // ignore: deprecated_member_use
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
@@ -52,7 +51,6 @@ void main() {
       {'start': 150, 'end': 160},
       {'start': 20, 'end': 30},
     ], songDuration: const Duration(seconds: 200));
-    // ignore: deprecated_member_use
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
@@ -68,9 +66,33 @@ void main() {
     final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 202},
     ], songDuration: const Duration(seconds: 200));
-    // ignore: deprecated_member_use
     expect(source, isA<ConcatenatingAudioSource>());
   });
+
+  test('a mid cut past a short listed duration preserves the real tail', () {
+    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      {'start': 90, 'end': 102},
+    ], songDuration: const Duration(seconds: 100));
+
+    expect(source, isA<ConcatenatingAudioSource>());
+    final concatenated = source as ConcatenatingAudioSource;
+    final tail = concatenated.children.last as ClippingAudioSource;
+    expect(tail.start, const Duration(seconds: 102));
+  });
+
+  test(
+    'a mid cut ending just before a short listed duration preserves the tail',
+    () {
+      final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+        {'start': 90, 'end': 98},
+      ], songDuration: const Duration(seconds: 100));
+
+      expect(source, isA<ConcatenatingAudioSource>());
+      final concatenated = source as ConcatenatingAudioSource;
+      final tail = concatenated.children.last as ClippingAudioSource;
+      expect(tail.start, const Duration(seconds: 98));
+    },
+  );
 
   test('SponsorBlock builder does not mutate cached segment maps', () {
     final segments = [
