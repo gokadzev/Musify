@@ -279,8 +279,7 @@ class SyncDocument {
         'device': device,
         'deleted': deleted,
         'value': now[key],
-        if (nowOccurrences.containsKey(key))
-          'occurrences': nowOccurrences[key],
+        if (nowOccurrences.containsKey(key)) 'occurrences': nowOccurrences[key],
         if (kind == 'recapMonth') 'epoch': epoch,
         if (_aggregated(kind))
           'generation': deleted || previous?['deleted'] == true
@@ -700,20 +699,11 @@ class SyncDocument {
   }
 
   static Map<String, dynamic> _portableMap(Map raw) {
-    const localKeys = {
-      'audioPath',
-      'artworkPath',
-      'artWorkPath',
-      'filePath',
-      'downloadPath',
-      'localPath',
-      'path',
-    };
     Object? portable(Object? value) {
       if (value is Map) {
         return <String, dynamic>{
           for (final entry in value.entries)
-            if (!localKeys.contains(entry.key))
+            if (!deviceLocalPathKeys.contains(entry.key))
               entry.key.toString(): portable(entry.value),
         };
       }
