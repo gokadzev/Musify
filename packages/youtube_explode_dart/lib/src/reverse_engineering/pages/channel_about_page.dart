@@ -70,60 +70,70 @@ class _InitialData extends InitialData {
   _InitialData(super.root);
 
   JsonMap _getContentContext() {
-    final tabs = root.getJson<List<dynamic>>(
-        'contents/twoColumnBrowseResultsRenderer/tabs')!;
-    final tabWithContent =
-        tabs.firstWhere((e) => e['tabRenderer']?['content'] != null) as JsonMap;
+    // A shape change anywhere in the chain reads as an empty about page.
+    final tabs = root
+        .getJson<List<dynamic>>('contents/twoColumnBrowseResultsRenderer/tabs');
+    final tabWithContent = tabs
+        ?.whereType<JsonMap>()
+        .firstWhereOrNull((e) => e['tabRenderer']?['content'] != null);
     final sectionContents = tabWithContent
-        .getJson<JsonMap>('tabRenderer/content/sectionListRenderer')!
-        .getJson<List<dynamic>>('contents')!;
-    final firstSection = sectionContents.firstOrNull! as JsonMap;
+        ?.getJson<JsonMap>('tabRenderer/content/sectionListRenderer')
+        ?.getJson<List<dynamic>>('contents');
+    final firstSection = sectionContents?.whereType<JsonMap>().firstOrNull;
     final itemContents =
-        firstSection.getJson<List<dynamic>>('itemSectionRenderer/contents')!;
-    final firstItem = itemContents.firstOrNull! as JsonMap;
-    return firstItem.getJson<JsonMap>('channelAboutFullMetadataRenderer')!;
+        firstSection?.getJson<List<dynamic>>('itemSectionRenderer/contents');
+    final firstItem = itemContents?.whereType<JsonMap>().firstOrNull;
+    return firstItem?.getJson<JsonMap>('channelAboutFullMetadataRenderer') ??
+        const {};
   }
 
   late final String? description =
       content.getJson<String>('description/simpleText');
 
-  late final List<ChannelLink> channelLinks = content
-          .getJson<List<dynamic>>('primaryLinks')
-          ?.map(
-            (e) => ChannelLink(
-              (e as JsonMap).getJson<String>('title/simpleText') ?? '',
-              extractUrl(
-                (e).getJson<String>(
-                      'navigationEndpoint/commandMetadata/webCommandMetadata/url',
-                    ) ??
-                    (e).getJson<String>(
-                      'navigationEndpoint/urlEndpoint/url',
-                    ) ??
-                    '',
-              ),
-              Uri.parse(
-                ((e).getJson<List<dynamic>>('icon/thumbnails')?.firstOrNull
-                            as JsonMap?)
-                        ?.getT<String>('url') ??
-                    '',
-              ),
+  late final List<ChannelLink> channelLinks = _channelLinks();
+
+  List<ChannelLink> _channelLinks() {
+    final primary = content.getJson<List<dynamic>>('primaryLinks');
+    if (primary != null) {
+      return [
+        for (final e in primary.whereType<JsonMap>())
+          ChannelLink(
+            e.getJson<String>('title/simpleText') ?? '',
+            extractUrl(
+              e.getJson<String>(
+                    'navigationEndpoint/commandMetadata/webCommandMetadata/url',
+                  ) ??
+                  e.getJson<String>(
+                    'navigationEndpoint/urlEndpoint/url',
+                  ) ??
+                  '',
             ),
-          )
-          .toList() ??
-      content
-          .getJson<List<dynamic>>('links')
-          ?.map((e) => e['channelExternalLinkViewModel'])
-          .nonNulls
-          .cast<Map<String, dynamic>>()
-          .map((e) {
-        return ChannelLink(
-          e.getJson<String>('title/content') ?? '',
-          Uri.parse('https://${e.getJson<String>('link/content')!}'),
-          // Youtube doesn't provide icons anymore.
-          Uri(),
-        );
-      }).toList() ??
-      [];
+            Uri.parse(
+              jsonMapOrNull(
+                    e.getJson<List<dynamic>>('icon/thumbnails')?.firstOrNull,
+                  )?.getT<String>('url') ??
+                  '',
+            ),
+          ),
+      ];
+    }
+    final links = content.getJson<List<dynamic>>('links');
+    if (links == null) return const [];
+    return [
+      for (final e in links.whereType<JsonMap>())
+        if (e.getJson<JsonMap>('channelExternalLinkViewModel')
+            case final viewModel?)
+          // A link without a readable address is dropped, not the page.
+          if (viewModel.getJson<String>('link/content') case final link?
+              when link.isNotEmpty)
+            ChannelLink(
+              viewModel.getJson<String>('title/content') ?? '',
+              Uri.parse('https://$link'),
+              // Youtube doesn't provide icons anymore.
+              Uri(),
+            ),
+    ];
+  }
 
   late final int? viewCount =
       content.getJson<String>('viewCountText/simpleText').parseInt();
@@ -131,10 +141,14 @@ class _InitialData extends InitialData {
   late final String? joinDate =
       content.getJson<String>('joinedDateText/runs/1/text');
 
-  late final String title = content.getJson<String>('title/simpleText')!;
+  late final String title = content.getJson<String>('title/simpleText') ?? '';
 
-  late final List<JsonMap> avatar =
-      content.getJson<List<dynamic>>('avatar/thumbnails')!.cast<JsonMap>();
+  late final List<JsonMap> avatar = content
+          .getJson<List<dynamic>>('avatar/thumbnails')
+          ?.whereType<JsonMap>()
+          .where((e) => e['url'] is String)
+          .toList() ??
+      const [];
 
   late final String? country = content.getJson<String>('country/simpleText');
 

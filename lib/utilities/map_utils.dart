@@ -41,6 +41,32 @@ Map? findSongByYtid(Iterable<dynamic> songs, String ytid) {
   return null;
 }
 
+List<T> deduplicateByYtid<T>(Iterable<T> items) {
+  final seen = <String>{};
+  final result = <T>[];
+  for (final item in items) {
+    final id = item is Map ? songYtid(item) : null;
+    if (id == null || seen.add(id)) result.add(item);
+  }
+  return result;
+}
+
+bool sameYtidSequence(List previous, List updated) {
+  if (previous.length != updated.length) return false;
+  for (var i = 0; i < previous.length; i++) {
+    final before = previous[i];
+    final after = updated[i];
+    if (before is Map && after is Map) {
+      if (before['ytid']?.toString() != after['ytid']?.toString()) {
+        return false;
+      }
+    } else if (before != after) {
+      return false;
+    }
+  }
+  return true;
+}
+
 List<Map> sampleUniqueSongs(
   Iterable<Iterable<dynamic>> sources,
   int count, {

@@ -19,8 +19,6 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-import 'dart:async';
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,7 +35,6 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/flutter_toast.dart';
-import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/utilities/song_filtering.dart';
 import 'package:musify/utilities/sort_utils.dart';
 import 'package:musify/widgets/edit_playlist_dialog.dart';
@@ -55,8 +52,6 @@ import 'package:musify/widgets/recommended_songs_section.dart';
 import 'package:musify/widgets/song_bar.dart';
 import 'package:musify/widgets/sort_chips.dart';
 import 'package:musify/widgets/spinner.dart';
-
-enum PlaylistSortType { default_, title, artist, dateAdded }
 
 class PlaylistPage extends StatefulWidget {
   const PlaylistPage({
@@ -81,6 +76,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   /// Canonical (storage) order; `_playlist['list']` is always derived from it.
   List<dynamic> _originalPlaylistList = [];
+  List<int> _sortedPlaylistIndices = [];
 
   bool _isInitializingPlaylist = true;
 
@@ -108,11 +104,6 @@ class _PlaylistPageState extends State<PlaylistPage> {
   final ValueNotifier<String> _searchQueryNotifier = ValueNotifier('');
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
-
-  List _getSourceList(String searchQuery) {
-    final list = _playlist?['list'] as List? ?? [];
-    return filterSongsByQuery(list, searchQuery);
-  }
 
   bool get _isArtistCatalogFailed =>
       widget.isArtist && _playlist?['catalogStatus'] == 'failed';
@@ -216,19 +207,24 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ValueListenableBuilder<String>(
                       valueListenable: _searchQueryNotifier,
                       builder: (context, searchQuery, _) {
-                        final sourceList = _getSourceList(searchQuery);
+                        final sourceList = _playlist['list'] as List;
+                        final filtered = filterSongsByQueryWithIndices(
+                          sourceList,
+                          searchQuery,
+                        );
                         return SliverPadding(
                           padding: commonListViewBottomPadding,
                           sliver: SliverList.builder(
-                            itemCount: sourceList.length,
+                            itemCount: filtered.length,
                             itemBuilder: (context, index) {
                               final isRemovable =
                                   _playlist['source'] == 'user-created';
                               return _buildSongListItem(
-                                sourceList[index],
+                                filtered[index].song,
                                 index,
+                                filtered[index].index,
                                 isRemovable,
-                                sourceList,
+                                filtered.length,
                               );
                             },
                           ),
@@ -237,6 +233,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ),
                   ] else if (_isArtistCatalogFailed)
                     EmptyPlaylistState(message: context.l10n!.error)
+                  else if (_playlist['playlistSongsIncomplete'] == true)
+                    EmptyPlaylistState(
+                      message: context.l10n!.failedToLoadPlaylist,
+                    )
                   else
                     EmptyPlaylistState(
                       message: context.l10n!.noSongsInPlaylist,
@@ -455,68 +455,20 @@ class _PlaylistPageState extends State<PlaylistPage> {
           builder: (context) => EditPlaylistDialog(playlistData: _playlist),
         );
 
+        if (!mounted) return;
         if (result != null) {
           final resolvedPlaylistYtid =
               _playlist['ytid']?.toString() ?? widget.playlistId;
-          if (resolvedPlaylistYtid == null ||
-              resolvedPlaylistYtid.isEmpty ||
-              resolvedPlaylistYtid == 'null') {
-            showToast(context, context.l10n!.error);
-            return;
-          }
-
-          final updatedPlaylist = {
+          final updatedPlaylist = updateCustomPlaylist({
             ..._playlist,
             ...result,
             'ytid': resolvedPlaylistYtid,
             'source': _playlist['source'] ?? result['source'],
-            'list': result['list'] ?? _playlist['list'],
-          };
-
-          // Search root list first, then inside folders.
-          final rootIndex = userCustomPlaylists.value.indexWhere(
-            (p) => p['ytid'] == resolvedPlaylistYtid,
-          );
-
-          if (rootIndex != -1) {
-            final updatedPlaylists = List<Map>.from(userCustomPlaylists.value);
-            updatedPlaylists[rootIndex] = updatedPlaylist;
-            userCustomPlaylists.value = updatedPlaylists;
-            unawaited(
-              addOrUpdateData<List>(
-                'user',
-                'customPlaylists',
-                userCustomPlaylists.value,
-              ),
-            );
-          } else {
-            // Playlist lives inside a folder - update it there.
-            final updatedFolders = List<Map>.from(userPlaylistFolders.value);
-            for (final folder in updatedFolders) {
-              final folderPlaylists = List<Map>.from(
-                folder['playlists'] as List? ?? [],
-              );
-              final fi = folderPlaylists.indexWhere(
-                (p) => p['ytid'] == resolvedPlaylistYtid,
-              );
-              if (fi != -1) {
-                folderPlaylists[fi] = updatedPlaylist;
-                folder['playlists'] = folderPlaylists;
-                break;
-              }
-            }
-            userPlaylistFolders.value = updatedFolders;
-            unawaited(
-              addOrUpdateData<List>(
-                'user',
-                'playlistFolders',
-                userPlaylistFolders.value,
-              ),
-            );
+          });
+          if (updatedPlaylist == null) {
+            showToast(context, context.l10n!.error);
+            return;
           }
-
-          // Update offline playlist if it exists
-          unawaited(syncOfflinePlaylistMetadata(updatedPlaylist));
 
           setState(() => _adoptPlaylist(updatedPlaylist));
           showToast(context, context.l10n!.playlistUpdated);
@@ -577,36 +529,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
   }
 
-  /// Removes the copy of [song] shown at [displayIndex], not the first copy.
-  void _removeSong(Map song, int displayIndex, List sourceList) {
-    final canonical = _originalPlaylistList;
-    bool sameSong(dynamic s) => s is Map && s['ytid'] == song['ytid'];
-    final identicalIndices = [
-      for (var i = 0; i < canonical.length; i++)
-        if (identical(canonical[i], song)) i,
-    ];
-    final int canonicalIndex;
-    if (identicalIndices.length == 1) {
-      canonicalIndex = identicalIndices.single;
-    } else {
-      // The nth copy on screen is the nth copy in canonical order.
-      final byIdentity = identicalIndices.isNotEmpty;
-      final matches = byIdentity
-          ? identicalIndices
-          : [
-              for (var i = 0; i < canonical.length; i++)
-                if (sameSong(canonical[i])) i,
-            ];
-      final shown = sourceList
-          .take(displayIndex + 1)
-          .where(byIdentity ? (s) => identical(s, song) : sameSong)
-          .length;
-      canonicalIndex = shown >= 1 && shown <= matches.length
-          ? matches[shown - 1]
-          : -1;
-    }
-    if (canonicalIndex == -1) return;
-
+  void _removeSong(Map song, int canonicalIndex) {
     // Persist in canonical order, never the sorted view order.
     final canonicalPlaylist = {..._playlist, 'list': _originalPlaylistList};
     final place = playlistSongPlaceAt(canonicalPlaylist, canonicalIndex);
@@ -681,6 +604,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     if (source is! Map) {
       _playlist = source;
       _originalPlaylistList = <dynamic>[];
+      _sortedPlaylistIndices = [];
       return;
     }
     _playlist = Map<String, dynamic>.from(source);
@@ -695,47 +619,38 @@ class _PlaylistPageState extends State<PlaylistPage> {
   void _applySort() {
     if (_playlist is! Map || _playlist['list'] == null) return;
 
-    _playlist['list'] = switch (_sortType) {
-      PlaylistSortType.default_ => List<dynamic>.of(_originalPlaylistList),
-      PlaylistSortType.title => sortSongsByKey(_originalPlaylistList, 'title'),
-      PlaylistSortType.artist => sortSongsByKey(
-        _originalPlaylistList,
-        'artist',
-      ),
-      PlaylistSortType.dateAdded => sortSongsNewestFirst(_originalPlaylistList),
-    };
+    _sortedPlaylistIndices = sortPlaylistSongIndices(
+      _originalPlaylistList,
+      _sortType,
+    );
+    _playlist['list'] = [
+      for (final index in _sortedPlaylistIndices) _originalPlaylistList[index],
+    ];
   }
 
   Widget _buildSongListItem(
     Map song,
     int index,
+    int fullIndex,
     bool isRemovable,
-    List sourceList,
+    int totalItems,
   ) {
-    final totalItems = sourceList.length;
     final borderRadius = getItemBorderRadius(index, totalItems);
     final isUserCreatedPlaylist = _playlist?['source'] == 'user-created';
     final playlistId = isUserCreatedPlaylist ? _playlist!['ytid'] : null;
     final isSearching = _searchQueryNotifier.value.isNotEmpty;
-    final fullIndex = isSearching
-        ? PlaylistUtils.findSongIndexByYtid(_playlist, song['ytid'])
-        : index;
-
-    if (isSearching && fullIndex == -1) {
-      logger.log('Warning: Song ${song['ytid']} not found in full playlist');
-    }
-
+    final canonicalIndex = _sortedPlaylistIndices[fullIndex];
     return SongBar(
       song,
       true,
       key: listItemKey('playlist_song', index, song),
       onRemove: (isRemovable && !isSearching)
-          ? () => _removeSong(song, index, sourceList)
+          ? () => _removeSong(song, canonicalIndex)
           : null,
       onPlay: () {
         audioHandler.playPlaylistSong(
           playlist: _playlist,
-          songIndex: fullIndex != -1 ? fullIndex : index,
+          songIndex: fullIndex,
         );
       },
       borderRadius: borderRadius,

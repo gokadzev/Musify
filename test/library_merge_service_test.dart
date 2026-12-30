@@ -59,14 +59,23 @@ void main() {
   );
 
   test('local paths on nested downloaded songs stay on this device', () async {
+    final paths = {
+      'audioPath': '/private/audio',
+      'artworkPath': '/private/artwork',
+      'artWorkPath': '/private/art-work',
+      'filePath': '/private/file',
+      'downloadPath': '/private/download',
+      'localPath': '/private/local',
+      'path': '/private/path',
+    };
     await Hive.box('user').put('likedPlaylists', [
       {
         'ytid': 'PL1',
         'list': [
           {
             'ytid': 'a',
-            'audioPath': '/private/audio',
-            'artworkPath': '/private/cover',
+            ...paths,
+            'nested': {...paths},
           },
         ],
       },
@@ -84,12 +93,67 @@ void main() {
     final local = (Hive.box('user').get('likedPlaylists') as List).firstWhere(
       (p) => p['ytid'] == 'PL1',
     );
-    expect(local['list'].single['audioPath'], '/private/audio');
-    expect(local['list'].single['artworkPath'], '/private/cover');
+    final localSong = local['list'].single as Map;
+    for (final entry in paths.entries) {
+      expect(localSong[entry.key], entry.value);
+      expect(localSong['nested'][entry.key], entry.value);
+    }
     expect(
       canonicalSync(await LibraryMergeService.exportLibrary()),
       isNot(contains('/private/')),
     );
+  });
+
+  test('backup additions exclude local paths and download flags', () async {
+    await LibraryMergeService.mergeBackup({
+      'likedSongs': [
+        {
+          'ytid': 'backup',
+          'audioPath': '/private/audio',
+          'artworkPath': '/private/artwork',
+          'artWorkPath': '/private/art-work',
+          'filePath': '/private/file',
+          'downloadPath': '/private/download',
+          'localPath': '/private/local',
+          'path': '/private/path',
+          'downloadedAt': 123,
+          'isOffline': true,
+          'hasLocalArtwork': true,
+          'nested': {'path': '/private/nested', 'title': 'kept'},
+        },
+      ],
+    });
+
+    final song = (Hive.box('user').get('likedSongs') as List).single as Map;
+    expect(song, {
+      'ytid': 'backup',
+      'nested': {'title': 'kept'},
+    });
+  });
+
+  test('sync applies distinct metadata for duplicate playlist songs', () async {
+    final remote = document({
+      'customPlaylists': [
+        {
+          ...playlist('mix', []),
+          'list': [song('a', 'First'), song('a', 'Second')],
+        },
+      ],
+    });
+    await LibraryMergeService.mergeLibrary(
+      payload(remote, categories: {SyncCategory.playlists}),
+      categories: {SyncCategory.playlists},
+    );
+    final playlists = Hive.box('user').get('customPlaylists') as List;
+    final tracks = playlists.single['list'] as List;
+    expect(tracks.map((track) => track['title']), ['First', 'Second']);
+
+    final exported = await LibraryMergeService.exportLibrary(
+      categories: {SyncCategory.playlists},
+    );
+    final restored = SyncDocument.fromMap(exported['document']).materialize();
+    final restoredTracks = restored['customPlaylists'][0]['list'] as List;
+    expect(restoredTracks.map((track) => track['title']), ['First', 'Second']);
   });
 
   test('a restore that changed nothing keeps the sync baseline', () async {
@@ -121,10 +185,10 @@ void main() {
     expect(Hive.box('userNoBackup').get('localSyncBaselineV2'), baseline);
     final exported = await LibraryMergeService.exportLibrary();
     final merged = SyncDocument.fromMap(exported['document']).materialize();
-    expect(
-      (merged['likedSongs'] as List).map((song) => song['ytid']).toSet(),
-      {'local', 'backup'},
-    );
+    expect((merged['likedSongs'] as List).map((song) => song['ytid']).toSet(), {
+      'local',
+      'backup',
+    });
   });
 
   test('a library that went missing is not synced as deleted', () async {

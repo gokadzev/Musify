@@ -26,7 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
-import 'package:musify/services/common_services.dart';
+import 'package:musify/services/offline_downloads_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
@@ -223,10 +223,10 @@ class _LibraryPageState extends State<LibraryPage> {
           folders,
         );
 
-    final offlineIdsNotInFolders = PlaylistUtils.offlinePlaylistIdsNotInFolders(
-      visibleOfflinePlaylists,
-      folders,
-    );
+    final offlineIdsNotInFolders = offlinePlaylistsNotInFolders
+        .map((playlist) => playlist['ytid']?.toString())
+        .whereType<String>()
+        .toSet();
 
     final allPlaylistsNotInFolders = getPlaylistsNotInFolders();
     final playlistsNotInFolders = PlaylistUtils.excludePlaylistsWithIds(

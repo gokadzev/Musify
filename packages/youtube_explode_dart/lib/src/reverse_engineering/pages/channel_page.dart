@@ -151,6 +151,7 @@ class _InitialData extends InitialData {
           .getJson<List<dynamic>>(
             'header/c4TabbedHeaderRenderer/banner/thumbnails',
           )
-          ?.first as JsonMap?)
+          ?.whereType<JsonMap>()
+          .elementAtSafe(0))
       ?.getT<String>('url');
 }

@@ -111,6 +111,7 @@
   "externalRecommendationsDescription": "Use the external algorithm for recommendations instead of Musify’s own.",
   "failedPlayingRadio": "Failed to play radio station",
   "failedToLoadPlaylist": "Failed to load playlist",
+  "partialPlaylistWarning": "This playlist could not be fully loaded. Some songs may be missing. Continue anyway?",
   "fieldsNotEmpty": "All fields must be filled",
   "folderAlreadyExists": "A folder with this name already exists",
   "folderDeleted": "Folder deleted successfully",

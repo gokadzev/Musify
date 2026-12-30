@@ -30,12 +30,14 @@ import 'package:musify/main.dart' show logger;
 import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlist_download_service.dart';
+import 'package:musify/services/playlist_song_load.dart';
 import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
+import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
@@ -58,6 +60,9 @@ final pinnedPlaylistIds = ValueNotifier<List<String>>(
   ),
 );
 final onlinePlaylists = ValueNotifier<List<Map>>([]);
+
+// Playlists whose in-memory list is partial: next open fetches again.
+final _partialPlaylistSongIds = <String>{};
 
 bool isArtistPlaylist(dynamic playlist) =>
     PlaylistUtils.isArtistPlaylist(playlist);
@@ -248,6 +253,46 @@ Future<String> addUserPlaylist(String input, BuildContext context) async {
     addOrUpdateData<List>('user', 'customPlaylists', userCustomPlaylists.value),
   );
   return ('${context.l10n!.addedSuccess}!', newPlaylistId);
+}
+
+/// Updates a custom playlist without replacing its current song order.
+Map? updateCustomPlaylist(Map updatedPlaylist) {
+  final playlistId = updatedPlaylist['ytid']?.toString();
+  if (playlistId == null || playlistId.isEmpty || playlistId == 'null') {
+    return null;
+  }
+
+  final found = _findCustomPlaylist(playlistId);
+  if (found == null) {
+    logger.log('Custom playlist not found for ytid: $playlistId');
+    return null;
+  }
+
+  final updated = {...updatedPlaylist, 'list': found.playlist['list']};
+  if (found.isFromFolder) {
+    final folders = List<Map>.from(userPlaylistFolders.value);
+    for (var i = 0; i < folders.length; i++) {
+      final playlists = List<dynamic>.from(
+        folders[i]['playlists'] as List? ?? [],
+      );
+      final index = playlists.indexWhere((p) => identical(p, found.playlist));
+      if (index == -1) continue;
+      playlists[index] = updated;
+      folders[i] = {...folders[i], 'playlists': playlists};
+      break;
+    }
+    userPlaylistFolders.value = folders;
+    unawaited(addOrUpdateData<List>('user', 'playlistFolders', folders));
+  } else {
+    final playlists = List<Map>.from(userCustomPlaylists.value);
+    final index = playlists.indexWhere((p) => identical(p, found.playlist));
+    playlists[index] = updated;
+    userCustomPlaylists.value = playlists;
+    unawaited(addOrUpdateData<List>('user', 'customPlaylists', playlists));
+  }
+
+  unawaited(syncOfflinePlaylistMetadata(updated));
+  return updated;
 }
 
 String addSongInCustomPlaylist(
@@ -623,7 +668,8 @@ bool _removePlaylistFromFolders(String playlistId) {
   var changed = false;
   final updatedFolders = List<Map>.from(userPlaylistFolders.value);
 
-  for (final folder in updatedFolders) {
+  for (var i = 0; i < updatedFolders.length; i++) {
+    final folder = updatedFolders[i];
     final folderPlaylists = List<Map>.from(folder['playlists'] ?? []);
     final previousLength = folderPlaylists.length;
     folderPlaylists.removeWhere(
@@ -631,7 +677,7 @@ bool _removePlaylistFromFolders(String playlistId) {
     );
 
     if (folderPlaylists.length != previousLength) {
-      folder['playlists'] = folderPlaylists;
+      updatedFolders[i] = {...folder, 'playlists': folderPlaylists};
       changed = true;
     }
   }
@@ -644,14 +690,10 @@ bool _removePlaylistFromFolders(String playlistId) {
 }
 
 bool _removePlaylistFromLikedPlaylists(String playlistId) {
-  final updatedLikedPlaylists = _deduplicateLikedPlaylists(
-    userLikedPlaylists.value,
-  )..removeWhere((playlist) => playlist['ytid']?.toString() == playlistId);
+  final updatedLikedPlaylists = deduplicateByYtid(userLikedPlaylists.value)
+    ..removeWhere((playlist) => playlist['ytid']?.toString() == playlistId);
 
-  if (_likedPlaylistIdsAreEqual(
-    userLikedPlaylists.value,
-    updatedLikedPlaylists,
-  )) {
+  if (sameYtidSequence(userLikedPlaylists.value, updatedLikedPlaylists)) {
     return false;
   }
   userLikedPlaylists.value = List<Map>.from(updatedLikedPlaylists);
@@ -713,7 +755,10 @@ String renamePlaylistFolder(
     return context?.l10n?.folderAlreadyExists ?? 'Folder already exists';
   }
 
-  updatedFolders[folderIndex]['name'] = newName.trim();
+  updatedFolders[folderIndex] = {
+    ...updatedFolders[folderIndex],
+    'name': newName.trim(),
+  };
   userPlaylistFolders.value = updatedFolders;
 
   unawaited(
@@ -734,9 +779,21 @@ String movePlaylistToFolder(
           _findCustomPlaylist(playlist['ytid']?.toString() ?? '')?.playlist ??
           playlist;
     }
-    final updatedFolders = List<Map>.from(userPlaylistFolders.value);
+    final updatedFolders = [
+      for (final folder in userPlaylistFolders.value) {...folder},
+    ];
     final updatedCustomPlaylists = List<Map>.from(userCustomPlaylists.value);
     final updatedYoutubePlaylists = List<String>.from(userPlaylists.value);
+
+    final targetIndex = folderId == null
+        ? -1
+        : updatedFolders.indexWhere((folder) => folder['id'] == folderId);
+    if (folderId != null && targetIndex == -1) {
+      logger.log(
+        'Target folder with id $folderId not found for moving playlist',
+      );
+      return context.l10n!.error;
+    }
 
     for (final folder in updatedFolders) {
       final folderPlaylists = List<Map>.from(
@@ -746,28 +803,17 @@ String movePlaylistToFolder(
     }
 
     if (folderId != null) {
-      final targetFolder = updatedFolders.firstWhere(
-        (folder) => folder['id'] == folderId,
-        orElse: () => {},
-      );
+      final targetFolder = updatedFolders[targetIndex];
+      final folderPlaylists = List<Map>.from(targetFolder['playlists'] ?? [])
+        ..add(playlist);
+      targetFolder['playlists'] = folderPlaylists;
 
-      if (targetFolder.isNotEmpty) {
-        final folderPlaylists = List<Map>.from(targetFolder['playlists'] ?? [])
-          ..add(playlist);
-        targetFolder['playlists'] = folderPlaylists;
-
-        if (playlist['source'] == 'user-created') {
-          updatedCustomPlaylists.removeWhere(
-            (p) => p['ytid'] == playlist['ytid'],
-          );
-        } else if (playlist['source'] == 'user-youtube') {
-          updatedYoutubePlaylists.removeWhere((p) => p == playlist['ytid']);
-        }
-      } else {
-        logger.log(
-          'Target folder with id $folderId not found for moving playlist',
+      if (playlist['source'] == 'user-created') {
+        updatedCustomPlaylists.removeWhere(
+          (p) => p['ytid'] == playlist['ytid'],
         );
-        return context.l10n!.error;
+      } else if (playlist['source'] == 'user-youtube') {
+        updatedYoutubePlaylists.removeWhere((p) => p == playlist['ytid']);
       }
     } else {
       if (playlist['source'] == 'user-created') {
@@ -895,25 +941,26 @@ List<Map> getPlaylistsInFolder(String folderId) {
   }
 }
 
-List<Map> getPlaylistsNotInFolders() {
-  final playlistsInFolders = <String>{};
+Set<String> _playlistIdsInFolders({String? source}) {
+  final ids = <String>{};
   for (final folder in userPlaylistFolders.value) {
     final folderPlaylists = folder['playlists'] as List<dynamic>? ?? [];
-    for (final playlist in folderPlaylists) {
-      final playlistId = _playlistId(playlist is Map ? playlist['ytid'] : null);
-      if (playlistId != null) {
-        playlistsInFolders.add(playlistId);
-      }
+    for (final playlist in folderPlaylists.whereType<Map>()) {
+      if (source != null && playlist['source'] != source) continue;
+      final id = _playlistId(playlist['ytid']);
+      if (id != null) ids.add(id);
     }
   }
+  return ids;
+}
 
-  return userCustomPlaylists.value
-      .where((playlist) {
-        final playlistId = _playlistId(playlist['ytid']);
-        return playlistId == null || !playlistsInFolders.contains(playlistId);
-      })
-      .toList()
-      .cast<Map>();
+List<Map> getPlaylistsNotInFolders() {
+  final playlistsInFolders = _playlistIdsInFolders();
+
+  return userCustomPlaylists.value.where((playlist) {
+    final playlistId = _playlistId(playlist['ytid']);
+    return playlistId == null || !playlistsInFolders.contains(playlistId);
+  }).toList();
 }
 
 Future<List> getPlaylists({
@@ -1032,16 +1079,7 @@ Future<List<Map<String, dynamic>>> searchArtists(
 }
 
 Future<List<dynamic>> getUserPlaylistsNotInFolders() async {
-  final playlistsInFolders = <String>{};
-  for (final folder in userPlaylistFolders.value) {
-    final folderPlaylists = folder['playlists'] as List<dynamic>? ?? [];
-    for (final playlist in folderPlaylists) {
-      if (playlist is Map && playlist['source'] == 'user-youtube') {
-        final playlistId = _playlistId(playlist['ytid']);
-        if (playlistId != null) playlistsInFolders.add(playlistId);
-      }
-    }
-  }
+  final playlistsInFolders = _playlistIdsInFolders(source: 'user-youtube');
 
   final allUserPlaylists = await getUserPlaylists();
   return allUserPlaylists.where((playlist) {
@@ -1205,37 +1243,65 @@ Future<Map?> _fetchYouTubePlaylist(String id) async {
     }
   }
 
-  // 5. Populate the song list if it is absent or empty.
+  // 5. Populate the song list if it is absent, empty or only partial.
   final list = playlist['list'];
-  if (list == null || (list is List && list.isEmpty)) {
-    playlist['list'] = await _loadSongsForPlaylist(playlist);
+  if (list == null ||
+      (list is List && list.isEmpty) ||
+      playlist['playlistSongsIncomplete'] == true ||
+      _partialPlaylistSongIds.contains(id)) {
+    await _loadSongsForPlaylist(playlist);
   }
 
   return playlist;
 }
 
-Future<List> _loadSongsForPlaylist(Map playlist) async {
+Future<void> _loadSongsForPlaylist(Map playlist) async {
   try {
     final playlistImage = playlist['isAlbum'] == true
         ? playlist['image'] as String?
         : null;
-    final songs = await getSongsFromPlaylist(
+    final result = await _getSongsFromPlaylist(
       playlist['ytid'],
       playlistImage: playlistImage,
+    );
+    applyPlaylistSongLoad(
+      playlist,
+      songs: result.songs,
+      isPartial: result.isPartial,
     );
     final playlistId = _playlistId(playlist['ytid']);
     if (playlistId != null &&
         !playlists.any((p) => _playlistId(p['ytid']) == playlistId)) {
       playlists.add(playlist);
     }
-    return songs;
   } catch (e, stackTrace) {
     logger.log(
       'Error fetching songs for playlist ${playlist['ytid']}',
       error: e,
       stackTrace: stackTrace,
     );
-    return [];
+    final playlistId = _playlistId(playlist['ytid']);
+    if (playlistId != null) _partialPlaylistSongIds.add(playlistId);
+    applyPlaylistSongLoad(playlist, songs: [], isPartial: true);
+  }
+}
+
+// Best effort: a cache that cannot be written must not throw away the songs.
+Future<void> _cachePlaylistSongs(String playlistId, List songs) async {
+  try {
+    final key = 'playlistSongs$playlistId';
+    if (songs.isEmpty) {
+      await deleteData('cache', key);
+      await deleteData('cache', '${key}_date');
+    } else {
+      await addOrUpdateData<List>('cache', key, songs);
+    }
+  } catch (e, stackTrace) {
+    logger.log(
+      'Could not cache songs for playlist $playlistId',
+      error: e,
+      stackTrace: stackTrace,
+    );
   }
 }
 
@@ -1243,31 +1309,57 @@ Future<List> getSongsFromPlaylist(
   dynamic playlistId, {
   String? playlistImage,
 }) async {
-  final songList = await getData('cache', 'playlistSongs$playlistId') ?? [];
+  final result = await _getSongsFromPlaylist(
+    playlistId,
+    playlistImage: playlistImage,
+  );
+  return result.songs;
+}
 
-  if (songList.isEmpty) {
-    try {
-      await for (final song in ytClient.playlists.getVideos(playlistId)) {
-        songList.add(
-          returnSongLayout(songList.length, song, playlistImage: playlistImage),
-        );
-      }
-      // Only cache if stream completed successfully
-      unawaited(
-        addOrUpdateData<List>('cache', 'playlistSongs$playlistId', songList),
-      );
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error fetching songs from playlist $playlistId',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      // Clear partial data to allow retry next time
-      songList.clear();
-    }
+Future<void> _readPlaylistSongs(
+  dynamic playlistId,
+  List<dynamic> songs, {
+  String? playlistImage,
+}) async {
+  await for (final song in ytClient.playlists.getVideos(playlistId)) {
+    songs.add(
+      returnSongLayout(songs.length, song, playlistImage: playlistImage),
+    );
+  }
+}
+
+Future<({List songs, bool isPartial})> _getSongsFromPlaylist(
+  dynamic playlistId, {
+  String? playlistImage,
+}) async {
+  // An empty result can also mean all returned rows were unreadable.
+  final cached = await getData('cache', 'playlistSongs$playlistId');
+  if (cached is List && cached.isNotEmpty) {
+    _partialPlaylistSongIds.remove(playlistId.toString());
+    return (songs: cached, isPartial: false);
   }
 
-  return songList;
+  // Fresh list: a stream failing halfway must not cache partial songs.
+  final songList = [];
+  try {
+    await _readPlaylistSongs(
+      playlistId,
+      songList,
+      playlistImage: playlistImage,
+    );
+    _partialPlaylistSongIds.remove(playlistId.toString());
+    await _cachePlaylistSongs(playlistId.toString(), songList);
+    return (songs: songList, isPartial: false);
+  } catch (e, stackTrace) {
+    logger.log(
+      'Error fetching songs from playlist $playlistId',
+      error: e,
+      stackTrace: stackTrace,
+    );
+    // Keep what arrived, marked partial so the next open retries.
+    _partialPlaylistSongIds.add(playlistId.toString());
+    return (songs: songList, isPartial: true);
+  }
 }
 
 Future updatePlaylistList(BuildContext context, String playlistId) async {
@@ -1292,15 +1384,14 @@ Future updatePlaylistList(BuildContext context, String playlistId) async {
 
   try {
     final songList = [];
-    await for (final song in ytClient.playlists.getVideos(normalizedId)) {
-      songList.add(returnSongLayout(songList.length, song));
-    }
+    await _readPlaylistSongs(normalizedId, songList);
 
+    // Only a completed stream replaces the previous list.
     playlist['list'] = songList;
-    unawaited(
-      addOrUpdateData<List>('cache', 'playlistSongs$normalizedId', songList),
-    );
-    showToast(context, context.l10n!.playlistUpdated);
+    playlist.remove('playlistSongsIncomplete');
+    _partialPlaylistSongIds.remove(normalizedId);
+    await _cachePlaylistSongs(normalizedId, songList);
+    if (context.mounted) showToast(context, context.l10n!.playlistUpdated);
     return playlist;
   } catch (e, stackTrace) {
     logger.log(
@@ -1390,9 +1481,7 @@ Future<void> updatePlaylistLikeStatus(
       return;
     }
 
-    final updatedLikedPlaylists = _deduplicateLikedPlaylists(
-      userLikedPlaylists.value,
-    );
+    final updatedLikedPlaylists = deduplicateByYtid(userLikedPlaylists.value);
 
     if (add) {
       if (playlistToAdd != null &&
@@ -1408,10 +1497,7 @@ Future<void> updatePlaylistLikeStatus(
       );
     }
 
-    if (_likedPlaylistIdsAreEqual(
-      userLikedPlaylists.value,
-      updatedLikedPlaylists,
-    )) {
+    if (sameYtidSequence(userLikedPlaylists.value, updatedLikedPlaylists)) {
       return;
     }
 
@@ -1426,37 +1512,6 @@ Future<void> updatePlaylistLikeStatus(
       stackTrace: stackTrace,
     );
   }
-}
-
-List<Map> _deduplicateLikedPlaylists(Iterable<Map> likedPlaylists) {
-  final seenPlaylistIds = <String>{};
-  final deduplicatedPlaylists = <Map>[];
-
-  for (final playlist in likedPlaylists) {
-    final playlistId = playlist['ytid']?.toString();
-    if (playlistId == null || playlistId.isEmpty) {
-      deduplicatedPlaylists.add(playlist);
-      continue;
-    }
-
-    if (seenPlaylistIds.add(playlistId)) {
-      deduplicatedPlaylists.add(playlist);
-    }
-  }
-
-  return deduplicatedPlaylists;
-}
-
-bool _likedPlaylistIdsAreEqual(List<Map> previous, List<Map> updated) {
-  if (previous.length != updated.length) return false;
-
-  for (var i = 0; i < previous.length; i++) {
-    if (previous[i]['ytid']?.toString() != updated[i]['ytid']?.toString()) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 Future<Map?> _resolvePlaylistForLikedStatus(
