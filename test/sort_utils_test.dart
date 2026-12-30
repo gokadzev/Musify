@@ -31,19 +31,19 @@ void main() {
     });
   });
 
-  group('sortSongsNewestFirst', () {
-    test('puts the last appended song first and keeps the input intact', () {
-      final songs = [
-        {'ytid': '1'},
-        {'ytid': '2'},
-      ];
-
-      final sorted = sortSongsNewestFirst(songs);
-      songs.add({'ytid': '3'});
-
-      expect(sorted.map((s) => s['ytid']), ['2', '1']);
-      expect(sortSongsNewestFirst(songs).first['ytid'], '3');
-    });
+  test('playlist sorting retains original indexes for each occurrence', () {
+    final duplicate = {'title': 'B', 'artist': 'A'};
+    final songs = [
+      duplicate,
+      {'title': 'a', 'artist': 'B'},
+      duplicate,
+    ];
+    expect(sortPlaylistSongIndices(songs, PlaylistSortType.default_), [0, 1, 2]);
+    expect(sortPlaylistSongIndices(songs, PlaylistSortType.title), [1, 0, 2]);
+    expect(sortPlaylistSongIndices(songs, PlaylistSortType.artist), [0, 2, 1]);
+    expect(sortPlaylistSongIndices(songs, PlaylistSortType.dateAdded), [2, 1, 0]);
+    expect(songs, [duplicate, songs[1], duplicate]);
+    expect(sortPlaylistSongIndices([], PlaylistSortType.dateAdded), isEmpty);
   });
 
   test('sortSongsByDateAdded handles legacy values and preserves ties', () {

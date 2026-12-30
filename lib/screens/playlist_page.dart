@@ -76,6 +76,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   /// Canonical (storage) order; `_playlist['list']` is always derived from it.
   List<dynamic> _originalPlaylistList = [];
+  List<int> _sortedPlaylistIndices = [];
 
   bool _isInitializingPlaylist = true;
 
@@ -223,7 +224,6 @@ class _PlaylistPageState extends State<PlaylistPage> {
                                 index,
                                 filtered[index].index,
                                 isRemovable,
-                                sourceList,
                                 filtered.length,
                               );
                             },
@@ -529,36 +529,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
   }
 
-  /// Removes the copy of [song] shown at [displayIndex], not the first copy.
-  void _removeSong(Map song, int displayIndex, List sourceList) {
-    final canonical = _originalPlaylistList;
-    bool sameSong(dynamic s) => s is Map && s['ytid'] == song['ytid'];
-    final identicalIndices = [
-      for (var i = 0; i < canonical.length; i++)
-        if (identical(canonical[i], song)) i,
-    ];
-    final int canonicalIndex;
-    if (identicalIndices.length == 1) {
-      canonicalIndex = identicalIndices.single;
-    } else {
-      // The nth copy on screen is the nth copy in canonical order.
-      final byIdentity = identicalIndices.isNotEmpty;
-      final matches = byIdentity
-          ? identicalIndices
-          : [
-              for (var i = 0; i < canonical.length; i++)
-                if (sameSong(canonical[i])) i,
-            ];
-      final shown = sourceList
-          .take(displayIndex + 1)
-          .where(byIdentity ? (s) => identical(s, song) : sameSong)
-          .length;
-      canonicalIndex = shown >= 1 && shown <= matches.length
-          ? matches[shown - 1]
-          : -1;
-    }
-    if (canonicalIndex == -1) return;
-
+  void _removeSong(Map song, int canonicalIndex) {
     // Persist in canonical order, never the sorted view order.
     final canonicalPlaylist = {..._playlist, 'list': _originalPlaylistList};
     final place = playlistSongPlaceAt(canonicalPlaylist, canonicalIndex);
@@ -633,6 +604,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     if (source is! Map) {
       _playlist = source;
       _originalPlaylistList = <dynamic>[];
+      _sortedPlaylistIndices = [];
       return;
     }
     _playlist = Map<String, dynamic>.from(source);
@@ -647,15 +619,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
   void _applySort() {
     if (_playlist is! Map || _playlist['list'] == null) return;
 
-    _playlist['list'] = switch (_sortType) {
-      PlaylistSortType.default_ => List<dynamic>.of(_originalPlaylistList),
-      PlaylistSortType.title => sortSongsByKey(_originalPlaylistList, 'title'),
-      PlaylistSortType.artist => sortSongsByKey(
-        _originalPlaylistList,
-        'artist',
-      ),
-      PlaylistSortType.dateAdded => sortSongsNewestFirst(_originalPlaylistList),
-    };
+    _sortedPlaylistIndices = sortPlaylistSongIndices(
+      _originalPlaylistList,
+      _sortType,
+    );
+    _playlist['list'] = [
+      for (final index in _sortedPlaylistIndices) _originalPlaylistList[index],
+    ];
   }
 
   Widget _buildSongListItem(
@@ -663,19 +633,19 @@ class _PlaylistPageState extends State<PlaylistPage> {
     int index,
     int fullIndex,
     bool isRemovable,
-    List sourceList,
     int totalItems,
   ) {
     final borderRadius = getItemBorderRadius(index, totalItems);
     final isUserCreatedPlaylist = _playlist?['source'] == 'user-created';
     final playlistId = isUserCreatedPlaylist ? _playlist!['ytid'] : null;
     final isSearching = _searchQueryNotifier.value.isNotEmpty;
+    final canonicalIndex = _sortedPlaylistIndices[fullIndex];
     return SongBar(
       song,
       true,
       key: listItemKey('playlist_song', index, song),
       onRemove: (isRemovable && !isSearching)
-          ? () => _removeSong(song, index, sourceList)
+          ? () => _removeSong(song, canonicalIndex)
           : null,
       onPlay: () {
         audioHandler.playPlaylistSong(

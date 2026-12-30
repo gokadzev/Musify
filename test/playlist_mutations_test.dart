@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,8 +15,12 @@ import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/widgets/song_bar.dart';
+import 'package:rxdart/rxdart.dart';
 
 class _RecordingAudioHandler extends Fake implements MusifyAudioHandler {
+  @override
+  final mediaItem = BehaviorSubject<MediaItem?>.seeded(null);
+
   int? selectedIndex;
   Map? selectedPlaylist;
 
@@ -206,6 +211,7 @@ void main() {
   ) async {
     final handler = _RecordingAudioHandler();
     app.audioHandler = handler;
+    addTearDown(handler.mediaItem.close);
     final oldOfflineMode = offlineMode.value;
     final oldPlaylistSort = playlistSortSetting;
     final oldOfflineSort = offlineSortSetting;
@@ -266,6 +272,91 @@ void main() {
       await tester.tap(find.byType(SongBar).last);
       expect(handler.selectedIndex, 2);
     }
+  });
+
+  testWidgets('removing a reversed duplicate preserves its original position', (
+    tester,
+  ) async {
+    final handler = _RecordingAudioHandler();
+    app.audioHandler = handler;
+    addTearDown(handler.mediaItem.close);
+    final oldOfflineMode = offlineMode.value;
+    final oldPlaylistSort = playlistSortSetting;
+    offlineMode.value = true;
+    playlistSortSetting = 'dateAdded';
+    addTearDown(() {
+      offlineMode.value = oldOfflineMode;
+      playlistSortSetting = oldPlaylistSort;
+      userOfflineSongs.value = [];
+    });
+
+    final duplicate = {
+      'ytid': 'same',
+      'title': 'Same',
+      'artist': 'Band',
+      'artworkPath': '${Directory.current.path}/assets/icons/musify_icon.png',
+    };
+    final middle = {
+      'ytid': 'middle',
+      'title': 'Middle',
+      'artist': 'Band',
+      'artworkPath': '${Directory.current.path}/assets/icons/musify_icon.png',
+    };
+    userOfflineSongs.value = [duplicate, middle];
+    final playlist = {
+      'ytid': 'mix',
+      'title': 'Mix',
+      'source': 'user-created',
+      'list': [duplicate, middle, duplicate],
+    };
+    userCustomPlaylists.value = [playlist];
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          snackBarTheme: const SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+          ),
+        ),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: PlaylistPage(playlistData: playlist),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      tester.widget<SongBar>(find.byType(SongBar).first).onRemove!();
+      await Future<void>.delayed(Duration.zero);
+      await Hive.box('user').flush();
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final remaining = userCustomPlaylists.value.single['list'] as List;
+    expect(remaining, [duplicate, middle]);
+    expect(
+      (Hive.box('user').get('customPlaylists') as List).single['list'],
+      [duplicate, middle],
+    );
+    await tester.runAsync(() async {
+      tester.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed();
+      await Future<void>.delayed(Duration.zero);
+      await Hive.box('user').flush();
+    });
+    await tester.pumpAndSettle();
+    expect(userCustomPlaylists.value.single['list'], [
+      duplicate,
+      middle,
+      duplicate,
+    ]);
+    expect(
+      (Hive.box('user').get('customPlaylists') as List).single['list'],
+      [duplicate, middle, duplicate],
+    );
   });
 
   test('playlist folder lifecycle moves and restores playlists', () {
