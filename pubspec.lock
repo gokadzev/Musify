@@ -401,10 +401,10 @@ packages:
     dependency: "direct main"
     description:
       name: hive_ce
-      sha256: "2fbaf2aa90db1e02e1a4e302682586afe6b4125a8f0c6cbe12a318d686210ff2"
+      sha256: "82f4a67c4c0224fe2180725d6bdd7d5c938ee7ceffa762161e3b7d324cd59bb1"
       url: "https://pub.dev"
     source: hosted
-    version: "2.28.0"
+    version: "2.28.1"
   hive_ce_flutter:
     dependency: "direct main"
     description:
