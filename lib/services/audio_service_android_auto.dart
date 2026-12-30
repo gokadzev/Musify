@@ -7,6 +7,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/offline_downloads_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';

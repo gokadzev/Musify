@@ -83,7 +83,10 @@ class ChannelClient {
       aboutPage.title,
       [
         for (final e in aboutPage.avatar)
-          Thumbnail(Uri.parse(e['url']), e['height'], e['width']),
+          Thumbnail(
+              Uri.parse(e['url'] as String),
+              e['height'] is int ? e['height'] as int : 0,
+              e['width'] is int ? e['width'] as int : 0),
       ],
       aboutPage.country,
       aboutPage.channelLinks,
@@ -108,7 +111,10 @@ class ChannelClient {
       page.title,
       [
         for (final e in page.avatar)
-          Thumbnail(Uri.parse(e['url']), e['height'], e['width']),
+          Thumbnail(
+              Uri.parse(e['url'] as String),
+              e['height'] is int ? e['height'] as int : 0,
+              e['width'] is int ? e['width'] as int : 0),
       ],
       page.country,
       page.channelLinks,

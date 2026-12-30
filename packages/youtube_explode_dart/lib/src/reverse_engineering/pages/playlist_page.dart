@@ -6,7 +6,6 @@ import '../../extensions/helpers_extension.dart';
 import '../../retry.dart';
 import '../models/initial_data.dart';
 import '../models/youtube_page.dart';
-import '../youtube_http_client.dart';
 
 // The WEB client stops issuing continuation tokens after ~200 videos; WEB_REMIX does not.
 const _musicContext = {
@@ -37,6 +36,9 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   /// Whether a recognized item container holds zero items: known empty.
   bool get hasEmptyItemList => initialData.hasEmptyVideoItems;
 
+  /// Whether an item container contained values that could not be read.
+  bool get hasInvalidItemValues => initialData.hasInvalidItemValues;
+
   /// Whether the playlist is there at all, as opposed to gone.
   bool get exists => initialData.exists;
 
@@ -62,15 +64,21 @@ class PlaylistPage extends YoutubePage<_InitialData> {
     final token = initialData.continuationToken;
     if (token == null || token.isEmpty) return null;
 
+    // A failed continuation throws, so partial lists are never cached whole.
     final data = _useMusicClient
-        ? await httpClient.sendPost('browse', {
-            'context': _musicContext,
-            'continuation': token,
-          })
-        : await httpClient.sendContinuation('browse', token, headers: {
-            'x-youtube-client-name': '1',
-            'x-goog-visitor-id': _visitorData ?? '',
-          });
+        ? await httpClient.sendPost(
+            'browse',
+            {
+              'context': _musicContext,
+              'continuation': token,
+            },
+            validate: true)
+        : await httpClient.sendContinuation('browse', token,
+            headers: {
+              'x-youtube-client-name': '1',
+              'x-goog-visitor-id': _visitorData ?? '',
+            },
+            validate: true);
 
     final newInitialData = _InitialData(data);
     // No recognized item container is a failed page, not a real end.
@@ -78,8 +86,11 @@ class PlaylistPage extends YoutubePage<_InitialData> {
       throw TransientFailureException(
           'Playlist continuation page had no readable item list.');
     }
-    // Guard against infinite loops with a stuck token.
-    if (newInitialData.continuationToken == token) return null;
+    // A stuck token throws instead of ending the stream as if complete.
+    if (newInitialData.continuationToken == token) {
+      throw TransientFailureException(
+          'Playlist continuation token did not advance.');
+    }
 
     return PlaylistPage.id(
         playlistId, newInitialData, _visitorData, _useMusicClient);
@@ -89,10 +100,13 @@ class PlaylistPage extends YoutubePage<_InitialData> {
   static Future<PlaylistPage> getViaMusicClient(
       YoutubeHttpClient httpClient, String id) {
     return retry(httpClient, () async {
-      final data = await httpClient.sendPost('browse', {
-        'context': _musicContext,
-        'browseId': id.startsWith('VL') ? id : 'VL$id',
-      });
+      final data = await httpClient.sendPost(
+          'browse',
+          {
+            'context': _musicContext,
+            'browseId': id.startsWith('VL') ? id : 'VL$id',
+          },
+          validate: true);
       return PlaylistPage.id(id, _InitialData(data), null, true);
     });
   }
@@ -107,12 +121,16 @@ class PlaylistPage extends YoutubePage<_InitialData> {
       // Fallback: fetch via the browse API. Needed for Mixes and YT Music playlists
       // whose initial HTML page doesn't embed the video list.
       try {
-        final data = await httpClient.sendPost('browse', {
-          'browseId': page.initialData.browseId ?? id,
-        }, headers: {
-          'x-youtube-client-name': '1',
-          'x-goog-visitor-id': page.initialData.visitorData ?? '',
-        });
+        final data = await httpClient.sendPost(
+            'browse',
+            {
+              'browseId': page.initialData.browseId ?? id,
+            },
+            headers: {
+              'x-youtube-client-name': '1',
+              'x-goog-visitor-id': page.initialData.visitorData ?? '',
+            },
+            validate: true);
         final browsePage = PlaylistPage.id(
             id, _InitialData(data), page.initialData.visitorData);
         if (browsePage.videos.isNotEmpty) return browsePage;
@@ -234,7 +252,7 @@ class _InitialData extends InitialData {
         // Some responses nest the token inside a commandExecutorCommand.
         final nested = endpoint
             .getJson<List<dynamic>>('commandExecutorCommand/commands')
-            ?.cast<JsonMap>()
+            ?.whereType<JsonMap>()
             .map((c) => c.getJson<String>('continuationCommand/token'))
             .nonNulls
             .firstOrNull;
@@ -261,14 +279,31 @@ class _InitialData extends InitialData {
   }
 
   /// Whether a recognized item container is present, even holding zero items.
-  bool get hasVideoItems => _videoItems != null;
+  bool get hasVideoItems =>
+      _itemContainer != null &&
+      (_itemContainer!.items.isNotEmpty || !_itemContainer!.hasInvalidValues);
 
   /// Whether a recognized item container holds zero items: known empty.
-  bool get hasEmptyVideoItems => _videoItems?.isEmpty ?? false;
+  bool get hasEmptyVideoItems =>
+      _itemContainer != null &&
+      _itemContainer!.items.isEmpty &&
+      !_itemContainer!.hasInvalidValues;
+
+  static ({List<JsonMap> items, bool hasInvalidValues}) _itemMaps(
+      List<dynamic> items) {
+    final maps = items.whereType<JsonMap>().toList();
+    return (items: maps, hasInvalidValues: maps.length != items.length);
+  }
+
+  late final _itemContainer = _findVideoItems();
+
+  List<JsonMap>? get _videoItems => _itemContainer?.items;
+
+  bool get hasInvalidItemValues => _itemContainer?.hasInvalidValues ?? false;
 
   /// The flat list of items (videos + continuation marker) for the current page.
   /// Handles both continuation responses and initial page loads.
-  List<JsonMap>? get _videoItems {
+  ({List<JsonMap> items, bool hasInvalidValues})? _findVideoItems() {
     // Continuation responses arrive under onResponseReceivedActions/Commands.
     final actions = root.getJson<List<dynamic>>('onResponseReceivedActions') ??
         root.getJson<List<dynamic>>('onResponseReceivedCommands');
@@ -278,7 +313,7 @@ class _InitialData extends InitialData {
                 'appendContinuationItemsAction/continuationItems') ??
             action.getJson<List<dynamic>>(
                 'reloadContinuationItemsCommand/continuationItems');
-        if (items != null) return items.whereType<JsonMap>().toList();
+        if (items != null) return _itemMaps(items);
       }
     }
 
@@ -290,7 +325,7 @@ class _InitialData extends InitialData {
       final contents =
           section.getJson<List<dynamic>>('musicPlaylistShelfRenderer/contents');
       if (contents != null) {
-        return contents.whereType<JsonMap>().toList();
+        return _itemMaps(contents);
       }
     }
 
@@ -313,7 +348,7 @@ class _InitialData extends InitialData {
           final contents =
               item.getJson<List<dynamic>>('playlistVideoListRenderer/contents');
           if (contents != null) {
-            return contents.whereType<JsonMap>().toList();
+            return _itemMaps(contents);
           }
         }
 
@@ -325,7 +360,7 @@ class _InitialData extends InitialData {
             e is Map &&
             (e.containsKey('lockupViewModel') ||
                 e.containsKey('continuationItemRenderer')))) {
-          return itemContents.whereType<JsonMap>().toList();
+          return _itemMaps(itemContents);
         }
       }
     }
@@ -402,11 +437,13 @@ class _RendererVideo implements _Video {
   String get author =>
       root
           .getJson<List<dynamic>>('ownerText/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       root
           .getJson<List<dynamic>>('shortBylineText/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -424,7 +461,8 @@ class _RendererVideo implements _Video {
   String get title =>
       root
           .getJson<List<dynamic>>('title/runs')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -432,7 +470,8 @@ class _RendererVideo implements _Video {
   String get description =>
       root
           .getJson<List<dynamic>>('descriptionSnippet')
-          ?.cast<Map<dynamic, dynamic>>()
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList()
           .parseRuns() ??
       '';
 
@@ -451,7 +490,8 @@ class _RendererVideo implements _Video {
 
   String? get _videoInfo => root
       .getJson<List<dynamic>>('videoInfo/runs')
-      ?.cast<Map<dynamic, dynamic>>()
+      ?.whereType<Map<dynamic, dynamic>>()
+      .toList()
       .parseRuns();
 }
 
@@ -498,11 +538,11 @@ class _LockupVideo implements _Video {
     final overlays =
         root.getJson<List<dynamic>>('contentImage/thumbnailViewModel/overlays');
     if (overlays == null) return null;
-    for (final overlay in overlays.cast<JsonMap>()) {
+    for (final overlay in overlays.whereType<JsonMap>()) {
       final badges = overlay
           .getJson<List<dynamic>>('thumbnailBottomOverlayViewModel/badges');
       if (badges == null) continue;
-      for (final badge in badges.cast<JsonMap>()) {
+      for (final badge in badges.whereType<JsonMap>()) {
         final text = badge.getJson<String>('thumbnailBadgeViewModel/text');
         final parsed = text?.toDuration();
         if (parsed != null) return parsed;
@@ -528,7 +568,8 @@ class _MusicVideo implements _Video {
       root
           .getJson<List<dynamic>>(
               'flexColumns/$column/musicResponsiveListItemFlexColumnRenderer/text/runs')
-          ?.cast<Map<dynamic, dynamic>>() ??
+          ?.whereType<Map<dynamic, dynamic>>()
+          .toList() ??
       const [];
 
   @override

@@ -22,8 +22,8 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:musify/services/common_services.dart';
 import 'package:musify/services/local_files_service.dart';
+import 'package:musify/services/offline_downloads_service.dart';
 import 'package:musify/utilities/media_duration.dart';
 
 Map mediaItemToMap(MediaItem mediaItem) {
@@ -72,6 +72,7 @@ MediaItem mapToMediaItem(Map song) {
       'artistId': song['artistId'],
       'videoAuthor': song['videoAuthor'],
       'isLive': song['isLive'],
+      if (song['isRadio'] == true) 'isRadio': true,
       'highResImage': song['highResImage'],
       'artWorkPath': artworkPath ?? (local ? null : highRes) ?? '',
     },

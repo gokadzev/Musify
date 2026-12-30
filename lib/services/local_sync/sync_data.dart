@@ -27,6 +27,17 @@ const syncSchemaVersion = 3;
 const maxSyncImageCharacters = 16 * 1024 * 1024;
 const maxSyncMessageBytes = 64 * 1024 * 1024;
 
+/// Paths stay on their originating device during backup merges and sync.
+const deviceLocalPathKeys = <String>{
+  'audioPath',
+  'artworkPath',
+  'artWorkPath',
+  'filePath',
+  'downloadPath',
+  'localPath',
+  'path',
+};
+
 enum SyncCategory { favourites, playlists, recent, recap, searches, radio }
 
 const syncCategoryKeys = <SyncCategory, List<String>>{
