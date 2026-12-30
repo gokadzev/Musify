@@ -28,6 +28,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/screens/local_sync_page.dart';
 import 'package:musify/screens/search_page.dart';
+import 'package:musify/screens/spotify_sync_page.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
@@ -430,6 +431,7 @@ class SettingsPage extends StatelessWidget {
           FluentIcons.arrow_upload_24_regular,
           onTap: () => context.push('/settings/import-spotify-playlist'),
         ),
+        const SpotifySyncSettingsBar(),
         CustomBar(
           context.l10n!.backupUserData,
           FluentIcons.cloud_sync_24_regular,
