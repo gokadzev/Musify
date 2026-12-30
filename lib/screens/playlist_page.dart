@@ -56,8 +56,6 @@ import 'package:musify/widgets/song_bar.dart';
 import 'package:musify/widgets/sort_chips.dart';
 import 'package:musify/widgets/spinner.dart';
 
-enum PlaylistSortType { default_, title, artist, dateAdded }
-
 class PlaylistPage extends StatefulWidget {
   const PlaylistPage({
     super.key,

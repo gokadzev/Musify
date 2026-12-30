@@ -42,8 +42,6 @@ import 'package:musify/widgets/playlist_page/search_bar_section.dart';
 import 'package:musify/widgets/song_bar.dart';
 import 'package:musify/widgets/sort_chips.dart';
 
-enum OfflineSortType { default_, title, artist, dateAdded }
-
 class UserSongsPage extends StatefulWidget {
   const UserSongsPage({super.key, required this.page});
 

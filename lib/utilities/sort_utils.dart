@@ -19,6 +19,10 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+enum PlaylistSortType { default_, title, artist, dateAdded }
+
+enum OfflineSortType { default_, title, artist, dateAdded }
+
 /// Returns a new list sorted by [sortKey] (case-insensitive).
 /// Stable: ties keep their input order (List.sort alone is not stable).
 List<dynamic> sortSongsByKey(List<dynamic> songs, String sortKey) {
