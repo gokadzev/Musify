@@ -27,7 +27,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/common_services.dart';
-import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/utilities/artwork_provider.dart';
@@ -626,28 +625,11 @@ class PlaylistBar extends StatelessWidget {
     );
 
     if (result != null) {
-      final index = userCustomPlaylists.value.indexWhere(
-        (p) => p['ytid'] == playlistData!['ytid'],
-      );
       final appCtx = NavigationManager().context;
-      if (index == -1) {
+      if (updateCustomPlaylist(result) == null) {
         showToast(appCtx, appCtx.l10n!.error);
         return;
       }
-
-      final updatedPlaylists = List<Map>.from(userCustomPlaylists.value);
-      updatedPlaylists[index] = result;
-      userCustomPlaylists.value = updatedPlaylists;
-      unawaited(
-        addOrUpdateData<List<Map>>(
-          'user',
-          'customPlaylists',
-          userCustomPlaylists.value,
-        ),
-      );
-
-      // Update offline playlist if it exists
-      unawaited(syncOfflinePlaylistMetadata(result));
 
       showToast(appCtx, appCtx.l10n!.playlistUpdated);
     }

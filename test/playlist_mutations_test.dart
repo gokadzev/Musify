@@ -5,6 +5,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 
@@ -84,6 +85,99 @@ void main() {
       isFalse,
     );
     expect((playlist['list'] as List).map((song) => song['ytid']), ['a', 'b']);
+  });
+
+  test('editing preserves stored songs and updates offline metadata', () async {
+    final songs = [
+      {'ytid': 'b'},
+      {'ytid': 'a'},
+    ];
+    userCustomPlaylists.value = [
+      {'ytid': 'mix', 'title': 'Old', 'source': 'user-created', 'list': songs},
+    ];
+    offlinePlaylistService.offlinePlaylists.value = [
+      {
+        'ytid': 'mix',
+        'title': 'Old',
+        'source': 'user-created',
+        'list': [
+          {'ytid': 'offline-song'},
+        ],
+      },
+    ];
+    addTearDown(() => offlinePlaylistService.offlinePlaylists.value = []);
+
+    final updated = updateCustomPlaylist({
+      'ytid': 'mix',
+      'title': 'New',
+      'image': 'artwork',
+      'source': 'user-created',
+      'list': songs.reversed.toList(),
+    });
+
+    expect(updated!['list'], songs);
+    expect(userCustomPlaylists.value.single['list'], songs);
+    expect(
+      offlinePlaylistService.offlinePlaylists.value.single['title'],
+      'New',
+    );
+    expect(offlinePlaylistService.offlinePlaylists.value.single['list'], [
+      {'ytid': 'offline-song'},
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    final stored = Hive.box('user').get('customPlaylists') as List;
+    expect(stored.single['title'], 'New');
+    expect(stored.single['list'], songs);
+  });
+
+  test('editing a folder playlist keeps earlier snapshots intact', () async {
+    final original = {
+      'id': 'folder',
+      'playlists': [
+        'invalid',
+        {
+          'ytid': 'mix',
+          'title': 'Old',
+          'source': 'user-created',
+          'list': [
+            {'ytid': 'song'},
+          ],
+        },
+      ],
+    };
+    userPlaylistFolders.value = [original];
+
+    expect(
+      updateCustomPlaylist({
+        'ytid': 'mix',
+        'title': 'New',
+        'source': 'user-created',
+        'list': [],
+      }),
+      isNotNull,
+    );
+
+    final playlists = userPlaylistFolders.value.single['playlists'] as List;
+    expect(playlists.first, 'invalid');
+    expect(playlists[1]['title'], 'New');
+    expect(playlists[1]['list'], [
+      {'ytid': 'song'},
+    ]);
+    expect((original['playlists'] as List)[1]['title'], 'Old');
+    await Future<void>.delayed(Duration.zero);
+    final stored = Hive.box('user').get('playlistFolders') as List;
+    expect(stored.single['playlists'][1]['title'], 'New');
+  });
+
+  test('editing a missing playlist leaves the library unchanged', () {
+    final folders = [
+      {'id': 'folder', 'playlists': <Map>[]},
+    ];
+    userPlaylistFolders.value = folders;
+
+    expect(updateCustomPlaylist({'ytid': 'missing'}), isNull);
+    expect(userCustomPlaylists.value, isEmpty);
+    expect(userPlaylistFolders.value, same(folders));
   });
 
   test('playlist folder lifecycle moves and restores playlists', () {
