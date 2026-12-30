@@ -2505,10 +2505,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }
 
   Future<String?> _getOfflineSongUrl(Map song, {String? excludePath}) async {
-    final offlineSong = userOfflineSongs.value.firstWhere(
-      (s) => s['ytid'] == song['ytid'],
-      orElse: () => <String, dynamic>{},
-    );
+    final songId = song['ytid'];
+    final offlineSong = songId is String
+        ? getOfflineSongByYtid(songId)
+        : <String, dynamic>{};
     final candidates = <String?>[
       song['audioPath']?.toString(),
       offlineSong['audioPath']?.toString(),

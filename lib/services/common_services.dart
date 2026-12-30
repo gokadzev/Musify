@@ -67,14 +67,24 @@ ValueNotifier<List> userOfflineSongs = ValueNotifier<List>(
 
 /// The ids of the songs in [source], rebuilt on read once the list has been
 /// replaced. Not a listener: one added earlier would still read the old ids.
-Set<String> Function() _createSongIdCache(ValueNotifier<List> source) {
+Set<String> Function() _createSongIdCache(
+  ValueNotifier<List> source, {
+  bool requireStringId = false,
+}) {
   List? cachedList;
   var ids = <String>{};
 
   return () {
     if (!identical(cachedList, source.value)) {
       cachedList = source.value;
-      ids = _songIds(source.value);
+      ids = requireStringId
+          ? source.value
+                .whereType<Map>()
+                .map((song) => song['ytid'])
+                .whereType<String>()
+                .where((id) => id.isNotEmpty)
+                .toSet()
+          : _songIds(source.value);
     }
     return ids;
   };
@@ -84,7 +94,10 @@ Set<String> _songIds(Iterable songs) =>
     songs.whereType<Map>().map(songYtid).whereType<String>().toSet();
 
 final _cachedLikedSongIds = _createSongIdCache(userLikedSongsList);
-final _cachedOfflineSongIds = _createSongIdCache(userOfflineSongs);
+final _cachedOfflineSongIds = _createSongIdCache(
+  userOfflineSongs,
+  requireStringId: true,
+);
 
 var _songLikeUpdateToken = 0;
 final _latestSongLikeUpdateTokens = <String, int>{};
@@ -575,18 +588,23 @@ Future<void> removeRadioStationFromLiked(String radioStationId) async {
 }
 
 bool isSongAlreadyOffline(songIdToCheck) {
-  final songId = songIdToCheck?.toString();
-  return songId != null && _cachedOfflineSongIds().contains(songId);
+  return songIdToCheck is String &&
+      _cachedOfflineSongIds().contains(songIdToCheck);
 }
 
 bool isPlaylistFullyOffline(List songs) {
   if (songs.isEmpty) return false;
-  return songs.every((s) => _cachedOfflineSongIds().contains(songYtid(s)));
+  final offlineSongIds = _cachedOfflineSongIds();
+  return songs.every((song) {
+    if (song is! Map) return false;
+    final id = song['ytid'];
+    return id is String && offlineSongIds.contains(id);
+  });
 }
 
 Map<String, dynamic> getOfflineSongByYtid(String ytid) {
   try {
-    final song = userOfflineSongs.value.firstWhere(
+    final song = userOfflineSongs.value.whereType<Map>().firstWhere(
       (s) => s['ytid'] == ytid,
       orElse: () => <String, dynamic>{},
     );

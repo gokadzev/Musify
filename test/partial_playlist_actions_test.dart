@@ -111,6 +111,82 @@ void main() {
     userOfflineSongs.value = [];
   });
 
+  test('automatic offline marking rejects invalid song IDs', () {
+    userOfflineSongs.value = [
+      42,
+      {'title': 'missing ID'},
+      {'ytid': ''},
+      {'ytid': '42'},
+      {'ytid': 99},
+      {'ytid': 'valid', 'audioPath': '/valid'},
+    ];
+    addTearDown(() {
+      userOfflineSongs.value = [];
+      offlinePlaylistService.offlinePlaylists.value = [];
+    });
+
+    for (final (id, songs) in [
+      (
+        'missing',
+        [
+          {'title': 'missing ID'},
+        ],
+      ),
+      (
+        'empty-id',
+        [
+          {'ytid': ''},
+        ],
+      ),
+      ('invalid-song', [42]),
+      ('empty-list', []),
+      (
+        'numeric-song-id',
+        [
+          {'ytid': 42},
+        ],
+      ),
+      (
+        'numeric-offline-id',
+        [
+          {'ytid': '99'},
+        ],
+      ),
+    ]) {
+      offlinePlaylistService.checkAndAutoMarkOffline({
+        'ytid': id,
+        'list': songs,
+      });
+      expect(offlinePlaylistService.isPlaylistDownloaded(id), isFalse);
+    }
+
+    expect(isSongAlreadyOffline(42), isFalse);
+    expect(isSongAlreadyOffline('99'), isFalse);
+    expect(getOfflineSongByYtid('valid')['audioPath'], '/valid');
+
+    for (final id in [null, '', 42]) {
+      offlinePlaylistService.checkAndAutoMarkOffline({
+        'ytid': id,
+        'list': [
+          {'ytid': 'valid'},
+        ],
+      });
+    }
+    offlinePlaylistService.checkAndAutoMarkOffline({
+      'ytid': 'invalid-list',
+      'list': 'not a list',
+    });
+    expect(offlinePlaylistService.offlinePlaylists.value, isEmpty);
+
+    offlinePlaylistService.checkAndAutoMarkOffline({
+      'ytid': 'valid',
+      'list': [
+        {'ytid': 'valid'},
+      ],
+    });
+    expect(offlinePlaylistService.isPlaylistDownloaded('valid'), isTrue);
+  });
+
   test('a failed song does not mark the playlist offline', () async {
     userOfflineSongs.value = [
       {'ytid': 'first', 'audioPath': '/first', 'artworkPath': '/first.jpg'},
@@ -240,6 +316,146 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'batch offline marking skips invalid and incomplete playlists',
+    () async {
+      userOfflineSongs.value = [
+        42,
+        {'title': 'missing ID'},
+        {'ytid': ''},
+        {'ytid': '42'},
+        {'ytid': 99},
+        {'ytid': 'first'},
+      ];
+      final previousCustom = userCustomPlaylists.value;
+      final previousFolders = userPlaylistFolders.value;
+      offlinePlaylistService.offlinePlaylists.value = [
+        42,
+        {'ytid': 'download', 'title': 'old'},
+        {'ytid': 'already-downloaded', 'title': 'original'},
+      ];
+      userCustomPlaylists.value = [
+        {'ytid': 'invalid-list', 'list': 'not a list'},
+        {
+          'ytid': 42,
+          'list': [
+            {'ytid': 'first'},
+          ],
+        },
+        {
+          'ytid': '',
+          'list': [
+            {'ytid': 'first'},
+          ],
+        },
+        {
+          'ytid': 'already-downloaded',
+          'title': 'replacement',
+          'list': [
+            {'ytid': 'first'},
+          ],
+        },
+        {
+          'ytid': 'invalid-song',
+          'list': [42],
+        },
+        {
+          'ytid': 'missing-id',
+          'list': [
+            {'title': 'missing ID'},
+          ],
+        },
+        {
+          'ytid': 'empty-id',
+          'list': [
+            {'ytid': ''},
+          ],
+        },
+        {
+          'ytid': 'partial',
+          'playlistSongsIncomplete': true,
+          'list': [
+            {'ytid': 'first'},
+          ],
+        },
+        {
+          'ytid': 'numeric-song-id',
+          'list': [
+            {'ytid': 42},
+          ],
+        },
+        {
+          'ytid': 'numeric-offline-id',
+          'list': [
+            {'ytid': '99'},
+          ],
+        },
+        {
+          'ytid': 'valid',
+          'list': [
+            {'ytid': 'first'},
+          ],
+        },
+      ];
+      userPlaylistFolders.value = [
+        {'id': 'invalid-folder', 'playlists': 'not a list'},
+        {
+          'id': 'mixed-folder',
+          'playlists': [
+            42,
+            {
+              'ytid': 'folder-valid',
+              'list': [
+                {'ytid': 'first'},
+              ],
+            },
+          ],
+        },
+      ];
+      addTearDown(() {
+        userCustomPlaylists.value = previousCustom;
+        userPlaylistFolders.value = previousFolders;
+        userOfflineSongs.value = [];
+        offlinePlaylistService.offlinePlaylists.value = [];
+      });
+
+      await offlinePlaylistService.downloadPlaylist(_UnmountedContext(), {
+        'ytid': 'download',
+        'list': [
+          <String, dynamic>{'ytid': 'first'},
+        ],
+      });
+
+      expect(
+        offlinePlaylistService.offlinePlaylists.value.whereType<Map>().map(
+          (p) => p['ytid'],
+        ),
+        ['download', 'already-downloaded', 'valid', 'folder-valid'],
+      );
+      expect(offlinePlaylistService.offlinePlaylists.value.first, 42);
+      expect(
+        offlinePlaylistService
+            .getOfflinePlaylist('download')!['list']
+            .single['ytid'],
+        'first',
+      );
+      expect(
+        offlinePlaylistService.getOfflinePlaylist(
+          'already-downloaded',
+        )!['title'],
+        'original',
+      );
+      await Future<void>.delayed(Duration.zero);
+      final stored = Hive.box('userNoBackup').get('offlinePlaylists') as List;
+      expect(stored.whereType<Map>().map((p) => p['ytid']), [
+        'download',
+        'already-downloaded',
+        'valid',
+        'folder-valid',
+      ]);
+    },
+  );
 
   test('a playlist changed during download is not marked offline', () async {
     userOfflineSongs.value = [

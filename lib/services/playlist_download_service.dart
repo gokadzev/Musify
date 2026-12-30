@@ -62,7 +62,7 @@ class OfflinePlaylistService {
 
   bool isPlaylistDownloaded(String playlistId) {
     return offlinePlaylists.value.any(
-      (playlist) => playlist['ytid'] == playlistId,
+      (playlist) => playlist is Map && playlist['ytid'] == playlistId,
     );
   }
 
@@ -82,13 +82,19 @@ class OfflinePlaylistService {
   /// Marks [playlist] offline when all of its songs are available locally.
   void checkAndAutoMarkOffline(Map playlist) {
     if (playlist['playlistSongsIncomplete'] == true) return;
-    final id = playlist['ytid']?.toString();
-    final pList = playlist['list'] as List?;
-    if (id == null || pList == null || pList.isEmpty) return;
-    if (isPlaylistDownloaded(id)) return;
-
-    final offlineSongIds = userOfflineSongs.value.map((s) => s['ytid']).toSet();
-    if (!pList.every((s) => offlineSongIds.contains(s['ytid']))) return;
+    final id = playlist['ytid'];
+    final pList = playlist['list'];
+    if (pList != null && pList is! List) {
+      logger.log('Invalid song list for playlist $id');
+      return;
+    }
+    if (id is! String ||
+        id.isEmpty ||
+        pList is! List ||
+        isPlaylistDownloaded(id) ||
+        !isPlaylistFullyOffline(pList)) {
+      return;
+    }
 
     offlinePlaylists.value = [
       ...offlinePlaylists.value,
@@ -214,7 +220,7 @@ class OfflinePlaylistService {
             'downloadedAt': DateTime.now().millisecondsSinceEpoch,
           };
           final existingIndex = updatedPlaylists.indexWhere(
-            (p) => p['ytid'] == playlistId,
+            (p) => p is Map && p['ytid'] == playlistId,
           );
           if (existingIndex != -1) {
             updatedPlaylists[existingIndex] = offlinePlaylist;
@@ -224,40 +230,34 @@ class OfflinePlaylistService {
           playlistsChanged = true;
         }
 
-        // Also mark albums/playlists whose songs are now fully offline
-        final offlineSongIds = userOfflineSongs.value
-            .map((s) => s['ytid'])
-            .toSet();
-
         final seenIds = <String>{};
-        final userPlaylistSources =
-            <Map>[
-              ...userCustomPlaylists.value,
-              ...userLikedPlaylists.value,
-              for (final folder in userPlaylistFolders.value)
-                ...List<Map>.from(folder['playlists'] ?? []),
-              ...playlists,
-            ].where((p) {
-              final id = p['ytid']?.toString();
-              return id != null && seenIds.add(id);
-            }).toList();
+        final userPlaylistSources = <Map>[
+          ...userCustomPlaylists.value,
+          ...userLikedPlaylists.value,
+          ..._folderPlaylistSources(),
+          ...playlists,
+        ];
         for (final p in userPlaylistSources) {
-          final pList = p['list'] as List?;
-          if (pList == null ||
-              pList.isEmpty ||
-              p['playlistSongsIncomplete'] == true ||
-              p['ytid'] == playlistId ||
-              isPlaylistDownloaded(p['ytid']?.toString() ?? '')) {
+          final id = p['ytid'];
+          if (id is! String || id.isEmpty || !seenIds.add(id)) continue;
+          final pList = p['list'];
+          if (pList != null && pList is! List) {
+            logger.log('Invalid song list for playlist $id');
             continue;
           }
-          if (pList.every((s) => offlineSongIds.contains(s['ytid']))) {
-            updatedPlaylists.add({
-              ...p,
-              'list': pList,
-              'downloadedAt': DateTime.now().millisecondsSinceEpoch,
-            });
-            playlistsChanged = true;
+          if (pList is! List ||
+              p['playlistSongsIncomplete'] == true ||
+              id == playlistId ||
+              isPlaylistDownloaded(id) ||
+              !isPlaylistFullyOffline(pList)) {
+            continue;
           }
+          updatedPlaylists.add({
+            ...p,
+            'list': pList,
+            'downloadedAt': DateTime.now().millisecondsSinceEpoch,
+          });
+          playlistsChanged = true;
         }
 
         if (playlistsChanged) {
@@ -296,6 +296,24 @@ class OfflinePlaylistService {
         error: e,
         stackTrace: stackTrace,
       );
+    }
+  }
+
+  Iterable<Map> _folderPlaylistSources() sync* {
+    for (final folder in userPlaylistFolders.value) {
+      final entries = folder['playlists'];
+      if (entries == null) continue;
+      if (entries is! List) {
+        logger.log('Invalid playlist list in folder ${folder['id']}');
+        continue;
+      }
+      for (final playlist in entries) {
+        if (playlist is Map) {
+          yield playlist;
+        } else {
+          logger.log('Invalid playlist entry in folder ${folder['id']}');
+        }
+      }
     }
   }
 

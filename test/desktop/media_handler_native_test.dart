@@ -14,6 +14,7 @@ import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/utilities/platform_utils.dart';
@@ -233,6 +234,49 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
         expect(errors, isEmpty);
       });
+
+      test(
+        'an auto-marked playlist plays past malformed offline entries',
+        () async {
+          final previousSongs = userOfflineSongs.value;
+          final previousPlaylists =
+              offlinePlaylistService.offlinePlaylists.value;
+          userOfflineSongs.value = [
+            42,
+            {'ytid': 'offline-song', 'audioPath': wav.path},
+          ];
+          addTearDown(() {
+            userOfflineSongs.value = previousSongs;
+            offlinePlaylistService.offlinePlaylists.value = previousPlaylists;
+          });
+
+          offlinePlaylistService.checkAndAutoMarkOffline({
+            'ytid': 'offline-playlist',
+            'title': 'Offline playlist',
+            'list': [
+              {
+                'ytid': 'offline-song',
+                'title': 'Offline song',
+                'artist': 'Native test',
+                'highResImage': '',
+                'lowResImage': '',
+                'isLive': false,
+              },
+            ],
+          });
+          final playlist = offlinePlaylistService.getOfflinePlaylist(
+            'offline-playlist',
+          );
+          expect(playlist, isNotNull);
+
+          await handler.playPlaylistSong(playlist: playlist, songIndex: 0);
+          await waitFor(
+            () =>
+                handler.mediaItem.value?.title == 'Offline song' &&
+                handler.audioPlayer.playing,
+          );
+        },
+      );
 
       test('paused Next and Previous never start playback', () async {
         final playing = <bool>[];
