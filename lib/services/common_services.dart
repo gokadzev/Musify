@@ -36,6 +36,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/map_utils.dart';
+import 'package:musify/utilities/song_source.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _autoPickMaxDuration = Duration(minutes: 8);
@@ -738,7 +739,9 @@ Future<_SelectedAudioStream?> _fetchBestAudioStream(
 
 /// Resolves a playable URL and its client headers, sharing an in-flight lookup.
 Future<ResolvedSongStream?> fetchSongStream(String songId, bool isLive) {
-  if (isLocalSongId(songId)) return Future<ResolvedSongStream?>.value();
+  if (isNonYouTubeSongId(songId)) {
+    return Future<ResolvedSongStream?>.value();
+  }
   if (songId.isEmpty) {
     logger.log('fetchSongStreamUrl: songId is empty');
     return Future<ResolvedSongStream?>.value();
@@ -912,7 +915,7 @@ const recentlyPlayedSongsLimit = 100;
 /// request when registering offline songs whose metadata is already available
 /// locally (e.g. from offline songs).
 Future<void> updateRecentlyPlayed(dynamic songId, {Map? songFallback}) async {
-  if (isLocalSongId(songId)) return;
+  if (isNonYouTubeSongId(songId)) return;
   try {
     final now = DateTime.now();
 
