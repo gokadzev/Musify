@@ -1,0 +1,19 @@
+name: secure_web_session
+description: Reads the cookies an Android WebView sign-in left, and keeps a secret encrypted with the Android Keystore.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.gokadzev.secure_web_session
+        pluginClass: SecureWebSessionPlugin

@@ -41,6 +41,7 @@ import 'package:musify/screens/settings_page.dart';
 import 'package:musify/screens/time_machine_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/screens/wrapped_page.dart';
+import 'package:musify/screens/youtube_music_account_page.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/widgets/offline_search_placeholder.dart';
@@ -313,6 +314,13 @@ class NavigationManager {
                 path: 'local-sync',
                 pageBuilder: (context, state) =>
                     _pushPage(child: const LocalSyncPage(), state: state),
+              ),
+              GoRoute(
+                path: 'youtube-music',
+                pageBuilder: (context, state) => _pushPage(
+                  child: const YoutubeMusicAccountPage(),
+                  state: state,
+                ),
               ),
             ],
           ),
