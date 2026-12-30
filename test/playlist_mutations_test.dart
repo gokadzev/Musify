@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
+import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlists_manager.dart';
 
 void main() {
@@ -25,6 +26,7 @@ void main() {
     userPlaylistFolders.value = [];
     userPlaylists.value = [];
     pinnedPlaylistIds.value = [];
+    userLikedSongsList.value = [];
   });
 
   tearDownAll(() async {
@@ -135,6 +137,37 @@ void main() {
     expect(userLikedPlaylists.value, isEmpty);
     expect(pinnedPlaylistIds.value, isEmpty);
     expect(userPlaylistFolders.value.single['playlists'], isEmpty);
+  });
+
+  test('liking existing songs and playlists removes duplicate IDs', () async {
+    userLikedSongsList.value = [
+      {'ytid': 'song', 'title': 'first'},
+      {'ytid': 'song', 'title': 'duplicate'},
+      {'ytid': 'other'},
+    ];
+    userLikedPlaylists.value = [
+      {'ytid': 'playlist', 'title': 'first'},
+      {'ytid': 'playlist', 'title': 'duplicate'},
+      {'ytid': 'other'},
+    ];
+
+    await updateSongLikeStatus('song', true, songData: {'ytid': 'song'});
+    await updatePlaylistLikeStatus(
+      'playlist',
+      true,
+      playlistData: {'ytid': 'playlist'},
+    );
+
+    expect(userLikedSongsList.value.map((song) => song['ytid']), [
+      'song',
+      'other',
+    ]);
+    expect(userLikedSongsList.value.first['title'], 'first');
+    expect(userLikedPlaylists.value.map((playlist) => playlist['ytid']), [
+      'playlist',
+      'other',
+    ]);
+    expect(userLikedPlaylists.value.first['title'], 'first');
   });
 
   testWidgets('a missing destination leaves the source folder untouched', (

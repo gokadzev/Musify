@@ -453,7 +453,7 @@ Future<void> updateSongLikeStatus(
       return;
     }
 
-    final updatedLikedSongs = _deduplicateLikedSongs(userLikedSongsList.value);
+    final updatedLikedSongs = deduplicateByYtid(userLikedSongsList.value);
 
     if (add) {
       if (songToAdd != null &&
@@ -468,7 +468,7 @@ Future<void> updateSongLikeStatus(
       );
     }
 
-    if (_likedSongIdsAreEqual(userLikedSongsList.value, updatedLikedSongs)) {
+    if (sameYtidSequence(userLikedSongsList.value, updatedLikedSongs)) {
       return;
     }
 
@@ -500,49 +500,6 @@ Future<Map?> _resolveSongForLikedStatus(String songId, Map? songData) async {
   if (cachedSong != null) return Map<String, dynamic>.from(cachedSong);
 
   return getSongDetails(userLikedSongsList.value.length, songId);
-}
-
-List _deduplicateLikedSongs(Iterable<dynamic> likedSongs) {
-  final seenSongIds = <String>{};
-  final deduplicatedSongs = [];
-
-  for (final song in likedSongs) {
-    if (song is! Map) {
-      deduplicatedSongs.add(song);
-      continue;
-    }
-
-    final songId = song['ytid']?.toString();
-    if (songId == null || songId.isEmpty) {
-      deduplicatedSongs.add(song);
-      continue;
-    }
-
-    if (seenSongIds.add(songId)) {
-      deduplicatedSongs.add(song);
-    }
-  }
-
-  return deduplicatedSongs;
-}
-
-bool _likedSongIdsAreEqual(List previous, List updated) {
-  if (previous.length != updated.length) return false;
-
-  for (var i = 0; i < previous.length; i++) {
-    final previousSong = previous[i];
-    final updatedSong = updated[i];
-    if (previousSong is! Map || updatedSong is! Map) {
-      if (previousSong != updatedSong) return false;
-      continue;
-    }
-
-    if (previousSong['ytid']?.toString() != updatedSong['ytid']?.toString()) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 Future<void> renameSongInLikedSongs(
@@ -640,40 +597,7 @@ Map<String, dynamic> getOfflineSongByYtid(String ytid) {
 }
 
 Future<List<String>> getSearchSuggestions(String query) async {
-  // Custom implementation:
-
-  // const baseUrl = 'https://suggestqueries.google.com/complete/search';
-  // final parameters = {
-  //   'client': 'firefox',
-  //   'ds': 'yt',
-  //   'q': query,
-  // };
-
-  // final uri = Uri.parse(baseUrl).replace(queryParameters: parameters);
-
-  // try {
-  //   final response = await http.get(
-  //     uri,
-  //     headers: {
-  //       'User-Agent':
-  //           'Mozilla/5.0 (Windows NT 10.0; rv:96.0) Gecko/20100101 Firefox/96.0',
-  //     },
-  //   );
-
-  //   if (response.statusCode == 200) {
-  //     final suggestions = jsonDecode(response.body)[1] as List<dynamic>;
-  //     final suggestionStrings = suggestions.cast<String>().toList();
-  //     return suggestionStrings;
-  //   }
-  // } catch (e, stackTrace) {
-  //   logger.log('Error in getSearchSuggestions:$e\n$stackTrace');
-  // }
-
-  // Built-in implementation:
-
-  final suggestions = await ytClient.search.getQuerySuggestions(query);
-
-  return suggestions;
+  return ytClient.search.getQuerySuggestions(query);
 }
 
 Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {

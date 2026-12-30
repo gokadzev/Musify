@@ -37,6 +37,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
+import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
@@ -649,14 +650,10 @@ bool _removePlaylistFromFolders(String playlistId) {
 }
 
 bool _removePlaylistFromLikedPlaylists(String playlistId) {
-  final updatedLikedPlaylists = _deduplicateLikedPlaylists(
-    userLikedPlaylists.value,
-  )..removeWhere((playlist) => playlist['ytid']?.toString() == playlistId);
+  final updatedLikedPlaylists = deduplicateByYtid(userLikedPlaylists.value)
+    ..removeWhere((playlist) => playlist['ytid']?.toString() == playlistId);
 
-  if (_likedPlaylistIdsAreEqual(
-    userLikedPlaylists.value,
-    updatedLikedPlaylists,
-  )) {
+  if (sameYtidSequence(userLikedPlaylists.value, updatedLikedPlaylists)) {
     return false;
   }
   userLikedPlaylists.value = List<Map>.from(updatedLikedPlaylists);
@@ -1313,7 +1310,11 @@ Future<({List songs, bool isPartial})> _getSongsFromPlaylist(
   // Fresh list: a stream failing halfway must not cache partial songs.
   final songList = [];
   try {
-    await _readPlaylistSongs(playlistId, songList, playlistImage: playlistImage);
+    await _readPlaylistSongs(
+      playlistId,
+      songList,
+      playlistImage: playlistImage,
+    );
     _partialPlaylistSongIds.remove(playlistId.toString());
     await _cachePlaylistSongs(playlistId.toString(), songList);
     return (songs: songList, isPartial: false);
@@ -1448,9 +1449,7 @@ Future<void> updatePlaylistLikeStatus(
       return;
     }
 
-    final updatedLikedPlaylists = _deduplicateLikedPlaylists(
-      userLikedPlaylists.value,
-    );
+    final updatedLikedPlaylists = deduplicateByYtid(userLikedPlaylists.value);
 
     if (add) {
       if (playlistToAdd != null &&
@@ -1466,10 +1465,7 @@ Future<void> updatePlaylistLikeStatus(
       );
     }
 
-    if (_likedPlaylistIdsAreEqual(
-      userLikedPlaylists.value,
-      updatedLikedPlaylists,
-    )) {
+    if (sameYtidSequence(userLikedPlaylists.value, updatedLikedPlaylists)) {
       return;
     }
 
@@ -1484,37 +1480,6 @@ Future<void> updatePlaylistLikeStatus(
       stackTrace: stackTrace,
     );
   }
-}
-
-List<Map> _deduplicateLikedPlaylists(Iterable<Map> likedPlaylists) {
-  final seenPlaylistIds = <String>{};
-  final deduplicatedPlaylists = <Map>[];
-
-  for (final playlist in likedPlaylists) {
-    final playlistId = playlist['ytid']?.toString();
-    if (playlistId == null || playlistId.isEmpty) {
-      deduplicatedPlaylists.add(playlist);
-      continue;
-    }
-
-    if (seenPlaylistIds.add(playlistId)) {
-      deduplicatedPlaylists.add(playlist);
-    }
-  }
-
-  return deduplicatedPlaylists;
-}
-
-bool _likedPlaylistIdsAreEqual(List<Map> previous, List<Map> updated) {
-  if (previous.length != updated.length) return false;
-
-  for (var i = 0; i < previous.length; i++) {
-    if (previous[i]['ytid']?.toString() != updated[i]['ytid']?.toString()) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 Future<Map?> _resolvePlaylistForLikedStatus(
