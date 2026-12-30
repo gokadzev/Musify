@@ -28,6 +28,7 @@ import 'package:musify/screens/about_page.dart';
 import 'package:musify/screens/artist_page.dart';
 import 'package:musify/screens/bottom_navigation_page.dart';
 import 'package:musify/screens/equalizer_page.dart';
+import 'package:musify/screens/history_import_page.dart';
 import 'package:musify/screens/home_page.dart';
 import 'package:musify/screens/import_spotify_playlist_page.dart';
 import 'package:musify/screens/library_page.dart';
@@ -138,6 +139,7 @@ class NavigationManager {
   static const String homePath = '/home';
   static const String timeMachinePath = '$homePath/timeMachine';
   static const String wrappedPath = '$timeMachinePath/wrapped';
+  static const String importHistoryPath = '$timeMachinePath/importHistory';
   static const String settingsPath = '/settings';
   static const String searchPath = '/search';
   static const String libraryPath = '/library';
@@ -181,6 +183,14 @@ class NavigationManager {
                     parentNavigatorKey: parentNavigatorKey,
                     pageBuilder: (context, state) =>
                         _pushPage(child: const WrappedPage(), state: state),
+                  ),
+                  GoRoute(
+                    path: 'importHistory',
+                    parentNavigatorKey: parentNavigatorKey,
+                    pageBuilder: (context, state) => _pushPage(
+                      child: const HistoryImportPage(),
+                      state: state,
+                    ),
                   ),
                 ],
               ),
