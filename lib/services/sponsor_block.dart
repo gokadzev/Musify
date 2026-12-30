@@ -19,7 +19,60 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:just_audio/just_audio.dart';
+import 'package:musify/main.dart' show logger;
+import 'package:musify/services/proxy_manager.dart';
+
+/// Fetches segments, throwing if the request fails.
+Future<List<Map<String, int>>> fetchSponsorBlockSegments(String id) async {
+  final res = await ProxyManager().getProxiedResponse(
+    Uri(
+      scheme: 'https',
+      host: 'sponsor.ajay.app',
+      path: '/api/skipSegments',
+      queryParameters: {
+        'videoID': id,
+        'category': [
+          'sponsor',
+          'selfpromo',
+          'interaction',
+          'intro',
+          'outro',
+          'music_offtopic',
+        ],
+        'actionType': 'skip',
+      },
+    ),
+  );
+  // 404 is how the API answers "this video has no segments", so it is a real
+  // empty result and safe to remember. Any other non-200 is a failure, and
+  // throwing keeps it from being stored as a confirmed "no segments".
+  if (res.statusCode == 404 || res.body == 'Not Found') return [];
+  if (res.statusCode != 200) {
+    throw HttpException('SponsorBlock responded ${res.statusCode} for $id');
+  }
+
+  final data = jsonDecode(res.body) as List;
+  return normalizeSponsorBlockSegments([
+    for (final obj in data)
+      {
+        'start': (obj['segment'].first as num).floor(),
+        'end': (obj['segment'].last as num).ceil(),
+      },
+  ]);
+}
+
+Future<List<Map<String, int>>> getSkipSegments(String id) async {
+  try {
+    return await fetchSponsorBlockSegments(id);
+  } catch (e, stackTrace) {
+    logger.log('Error in getSkipSegments', error: e, stackTrace: stackTrace);
+    return [];
+  }
+}
 
 List<Map<String, int>> normalizeSponsorBlockSegments(
   List<Map<String, int>> segments,
