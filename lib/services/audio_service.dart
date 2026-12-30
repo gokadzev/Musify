@@ -148,6 +148,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   bool _pendingPlaybackStateUpdate = false;
   bool _pendingForcedPlaybackStateUpdate = false;
   int _songTransitionCounter = 0;
+  int? _preparingDirectTransitionId;
   _PlaybackIntent _playbackIntent = const _PlaybackIntent();
   int get _currentLoadingTransitionId => _playbackIntent.transitionId;
   bool get _queuePlayWhenReady => _playbackIntent.playWhenReady;
@@ -183,6 +184,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   static const int _maxConcurrentPreloads = 2;
   static const Duration _errorRetryDelay = Duration(seconds: 2);
   static const Duration _songTransitionTimeout = Duration(seconds: 30);
+  static const Duration _sponsorBlockLookupTimeout = Duration(seconds: 2);
   static const Duration _debounceInterval = Duration(milliseconds: 150);
   static const Duration _positionDataThreshold = Duration(milliseconds: 250);
   static const Duration _playbackStateHeartbeat = Duration(seconds: 1);
@@ -1055,13 +1057,16 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   void _handleProcessingStateChange(ProcessingState state) {
     try {
       if (state == ProcessingState.completed) {
-        // A load already in flight is a choice that replaced this end.
-        if (_currentLoadingIndex >= 0) return;
         if (sleepTimerEndOfSong) {
           sleepTimerExpired = true;
           sleepTimerEndOfSong = false;
           stop();
           sleepTimerNotifier.value = null;
+          return;
+        }
+        // A load already in flight is a choice that replaced this end.
+        if (_currentLoadingIndex >= 0 ||
+            _preparingDirectTransitionId == _currentLoadingTransitionId) {
           return;
         }
 
@@ -2326,11 +2331,13 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     _retireCompletionAdvance();
     _currentLoadingIndex = -1;
     final transitionId = ++_songTransitionCounter;
+    _preparingDirectTransitionId = transitionId;
     _playbackIntent = _PlaybackIntent(transitionId: transitionId);
     return transitionId;
   }
 
   Future<bool> playSong(Map song, {String? mediaId, int? transitionId}) async {
+    final isDirect = transitionId == null;
     if (transitionId == null) {
       // A direct load replaces any pending error advance and starts playing.
       _errorAdvancePending = false;
@@ -2356,13 +2363,6 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         onLocalFileUnavailable?.call();
         return false;
       }
-      if (audioPlayer.playing) {
-        listeningStatsService.recordListeningSessionProgress(
-          wasPlaying: audioPlayer.playing,
-        );
-        await audioPlayer.pause();
-      }
-
       final playback = localPlayback ?? await _resolvePlaybackSource(songData);
 
       // Abort if a newer song was requested while we were fetching the stream URL.
@@ -2407,6 +2407,12 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         return false;
       }
 
+      if (audioPlayer.playing) {
+        listeningStatsService.recordListeningSessionProgress(wasPlaying: true);
+        await audioPlayer.pause();
+        if (_isStaleTransition(transitionId)) return false;
+      }
+
       return await _setAudioSourceAndPlay(
         songData,
         audioSource,
@@ -2419,6 +2425,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       logger.log('Error playing song', error: e, stackTrace: stackTrace);
       _lastError = e.toString();
       return false;
+    } finally {
+      if (isDirect && _preparingDirectTransitionId == transitionId) {
+        _preparingDirectTransitionId = null;
+      }
     }
   }
 
@@ -2820,13 +2830,6 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       };
 
       _lastError = null;
-      final wasPlayingBeforeSwap = audioPlayer.playing;
-      if (audioPlayer.playing) {
-        listeningStatsService.recordListeningSessionProgress(
-          wasPlaying: audioPlayer.playing,
-        );
-        await audioPlayer.pause();
-      }
       if (_isStaleTransition(transitionId)) return false;
 
       // Update media item and queue for mini player visibility
@@ -2848,11 +2851,21 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         return false;
       }
 
+      final wasPlayingBeforeSwap = audioPlayer.playing;
+      if (wasPlayingBeforeSwap) {
+        listeningStatsService.recordListeningSessionProgress(wasPlaying: true);
+        await audioPlayer.pause();
+        if (_isStaleTransition(transitionId)) return false;
+      }
+
       // Play the radio stream
       await audioPlayer
           .setAudioSource(audioSource)
           .timeout(_songTransitionTimeout);
       if (_isStaleTransition(transitionId)) return false;
+      if (_preparingDirectTransitionId == transitionId) {
+        _preparingDirectTransitionId = null;
+      }
 
       listeningStatsService.finishListeningSession(
         countCurrentTick: true,
@@ -2882,6 +2895,10 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       );
       _lastError = e.toString();
       return false;
+    } finally {
+      if (_preparingDirectTransitionId == transitionId) {
+        _preparingDirectTransitionId = null;
+      }
     }
   }
 
@@ -2920,15 +2937,22 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         tag: tag,
       );
 
-      if (!sponsorBlockSupport.value) {
+      if (!sponsorBlockSupport.value || song['isRadio'] == true) {
         return audioSource;
       }
 
-      final spbAudioSource = await checkIfSponsorBlockIsAvailable(
-        audioSource,
-        song['ytid'],
-        songDuration: readMediaDuration(song['duration']),
-      );
+      final spbAudioSource =
+          await checkIfSponsorBlockIsAvailable(
+            audioSource,
+            song['ytid'],
+            songDuration: readMediaDuration(song['duration']),
+          ).timeout(
+            _sponsorBlockLookupTimeout,
+            onTimeout: () {
+              logger.log('SponsorBlock lookup timed out for ${song['ytid']}');
+              return null;
+            },
+          );
       return spbAudioSource ?? audioSource;
     } catch (e, stackTrace) {
       logger.log(
