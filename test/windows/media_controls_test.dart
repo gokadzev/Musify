@@ -361,6 +361,27 @@ void main() {
     expect(timelines(), hasLength(count + 2));
   });
 
+  test('the progress bar stands still while buffering', () async {
+    play(duration: const Duration(minutes: 3));
+    await flush();
+    expect(timelines().last['speed'], 1.0);
+    handler.playbackState.add(
+      handler.playbackState.value.copyWith(
+        processingState: AudioProcessingState.buffering,
+      ),
+    );
+    await flush();
+    expect(timelines().last['speed'], 0.0);
+    expect(getUpdate()['status'], 'playing');
+    handler.playbackState.add(
+      handler.playbackState.value.copyWith(
+        processingState: AudioProcessingState.ready,
+      ),
+    );
+    await flush();
+    expect(timelines().last['speed'], 1.0);
+  });
+
   test('a live stream has an empty timeline', () async {
     play();
     await flush();

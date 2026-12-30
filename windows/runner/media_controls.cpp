@@ -200,8 +200,8 @@ void MediaControls::UpdateTimeline(const flutter::EncodableMap& args) {
   timeline.MaxSeekTime(duration);
   timeline.Position(position);
   controls_.UpdateTimelineProperties(timeline);
-  const auto speed = ReadDouble(args, "speed");
-  controls_.PlaybackRate(speed > 0 ? speed : 1.0);
+  // Zero while buffering, so that Windows does not advance the position.
+  controls_.PlaybackRate(ReadDouble(args, "speed"));
 }
 
 bool MediaControls::HandleMessage(UINT message, WPARAM wparam) {

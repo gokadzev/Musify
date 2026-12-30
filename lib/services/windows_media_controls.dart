@@ -104,7 +104,7 @@ class WindowsMediaControls {
   /// Feeds the progress bar of the Windows media flyout. Windows advances the
   /// position on its own from the playback rate, so a new timeline is only
   /// sent when it would otherwise drift: on a new track, a play or pause, a
-  /// seek, a speed change, and every few seconds as a safety net.
+  /// stall, a seek, a speed change, and every few seconds as a safety net.
   void _scheduleTimeline() {
     _pending = _pending
         .then((_) async {
@@ -114,7 +114,9 @@ class WindowsMediaControls {
             duration: _active
                 ? _item?.duration ?? Duration.zero
                 : Duration.zero,
-            playing: _active && _state.playing,
+            advancing:
+                _state.playing &&
+                _state.processingState == AudioProcessingState.ready,
             speed: _state.speed,
             sentAt: DateTime.now(),
           );
@@ -122,7 +124,7 @@ class WindowsMediaControls {
           await channel.invokeMethod<void>('timeline', {
             'position': timeline.position.inMilliseconds,
             'duration': timeline.duration.inMilliseconds,
-            'speed': timeline.speed,
+            'speed': timeline.advancing ? timeline.speed : 0.0,
           });
           _lastTimeline = timeline;
         })
@@ -183,7 +185,7 @@ class _Timeline {
   const _Timeline({
     required this.position,
     required this.duration,
-    required this.playing,
+    required this.advancing,
     required this.speed,
     required this.sentAt,
   });
@@ -193,20 +195,22 @@ class _Timeline {
 
   final Duration position;
   final Duration duration;
-  final bool playing;
+
+  /// False while paused, loading or buffering.
+  final bool advancing;
   final double speed;
   final DateTime sentAt;
 
   /// Whether Windows, extrapolating from this timeline, already shows [next].
   bool explains(_Timeline next) {
     if (next.duration != duration ||
-        next.playing != playing ||
+        next.advancing != advancing ||
         next.speed != speed) {
       return false;
     }
     final elapsed = next.sentAt.difference(sentAt);
-    if (playing && elapsed >= _refresh) return false;
-    final expected = playing ? position + elapsed * speed : position;
+    if (advancing && elapsed >= _refresh) return false;
+    final expected = advancing ? position + elapsed * speed : position;
     return (next.position - expected).abs() <= _tolerance;
   }
 }

@@ -372,6 +372,15 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       },
     );
 
+    if (isDesktopPlatform) {
+      audioPlayer.positionStream.listen(
+        _skipSponsorSegment,
+        onError: (error, stackTrace) {
+          _logStreamError('Position stream error', error, stackTrace);
+        },
+      );
+    }
+
     audioPlayer.playerStateStream.distinct().listen(
       (state) {
         listeningStatsService.handlePlayerStateForListeningStats(
@@ -2724,6 +2733,17 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     UriAudioSource source,
     List<Map<String, int>> segments,
   ) {
+    if (isDesktopPlatform) {
+      // Clips restart the position at zero and keep a seek inside the current
+      // one, so the song stays whole and [_skipSponsorSegment] seeks past them.
+      final tag = source.tag as MediaItem;
+      return AudioSource.uri(
+        source.uri,
+        headers: source.headers,
+        tag: tag.copyWith(extras: {...?tag.extras, 'skipSegments': segments}),
+      );
+    }
+
     segments.sort((a, b) => (a['start'] ?? 0).compareTo(b['start'] ?? 0));
     final children = <AudioSource>[];
     var lastEnd = 0;
@@ -2752,6 +2772,27 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     if (children.length == 1) return children.first;
     // ignore: deprecated_member_use
     return ConcatenatingAudioSource(children: children);
+  }
+
+  void _skipSponsorSegment(Duration position) {
+    if (audioPlayer.processingState != ProcessingState.ready) return;
+    final tag = audioPlayer.sequenceState.currentSource?.tag;
+    if (tag is! MediaItem) return;
+    final segments = tag.extras?['skipSegments'];
+    if (segments is! List<Map<String, int>>) return;
+    for (final segment in segments) {
+      final start = Duration(seconds: segment['start'] ?? 0);
+      var end = Duration(seconds: segment['end'] ?? 0);
+      // Segment ends are rounded up, so the last one can pass the song's end.
+      final duration = audioPlayer.duration;
+      if (duration != null && end > duration) end = duration;
+      // The margin keeps a seek landing just before the end from repeating.
+      if (position >= start &&
+          position < end - const Duration(milliseconds: 500)) {
+        unawaited(audioPlayer.seek(end));
+        return;
+      }
+    }
   }
 
   Future<void> skipToSong(int newIndex) async {

@@ -8,6 +8,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/common_services.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/platform_utils.dart';
@@ -204,6 +205,40 @@ void main() {
           expect(pausedDuringLoad, true);
           expect(handler.currentQueueIndex, 1);
           expect(handler.audioPlayer.playing, false);
+        },
+      );
+
+      test(
+        'skipping sponsor segments keeps the position in the song',
+        () async {
+          sponsorBlockSupport.value = true;
+          userOfflineSongs.value = [
+            {
+              'ytid': 'first',
+              'audioPath': wav.path,
+              'sponsorSegments': [
+                {'start': 1, 'end': 10},
+                {'start': 15, 'end': 21},
+              ],
+            },
+          ];
+          addTearDown(() {
+            sponsorBlockSupport.value = false;
+            userOfflineSongs.value = [];
+          });
+          Duration position() => handler.playbackState.value.position;
+
+          await handler.skipToSong(0);
+          await waitFor(() => position() >= const Duration(seconds: 10));
+          expect(position(), lessThan(const Duration(seconds: 12)));
+
+          await handler.seek(const Duration(seconds: 13));
+          await waitFor(() => position() >= const Duration(seconds: 13));
+          expect(position(), lessThan(const Duration(seconds: 15)));
+
+          // The last segment passes the end of the song: the next one starts.
+          await handler.seek(const Duration(seconds: 16));
+          await waitFor(() => handler.currentQueueIndex == 1);
         },
       );
 
