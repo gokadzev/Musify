@@ -43,15 +43,26 @@ class PlayerResponse {
       root.getJson<String>('videoDetails/channelId') ?? '';
 
   ///
-  Duration get videoDuration => Duration(
-        seconds: int.tryParse(
-                root.getJson<String>('videoDetails/lengthSeconds') ?? '') ??
-            0,
-      );
+  Duration get videoDuration =>
+      Duration(seconds: _intOf('videoDetails/lengthSeconds'));
+
+  /// A count sent as a string, sometimes as a number.
+  int _intOf(String path) {
+    final details = root.getJson<JsonMap>('videoDetails');
+    final value = details?[path.split('/').last];
+    return switch (value) {
+      final int value => value,
+      final String value => int.tryParse(value) ?? 0,
+      _ => 0,
+    };
+  }
 
   ///
   List<String> get videoKeywords =>
-      root.getJson<List<dynamic>>('videoDetails/keywords')?.cast<String>() ??
+      root
+          .getJson<List<dynamic>>('videoDetails/keywords')
+          ?.whereType<String>()
+          .toList() ??
       const [];
 
   ///
@@ -59,8 +70,7 @@ class PlayerResponse {
       root.getJson<String>('videoDetails/shortDescription') ?? '';
 
   ///
-  int get videoViewCount =>
-      int.tryParse(root.getJson<String>('videoDetails/viewCount') ?? '') ?? 0;
+  int get videoViewCount => _intOf('videoDetails/viewCount');
 
   ///
   String? get previewVideoId =>
@@ -105,14 +115,16 @@ class PlayerResponse {
   ///
   late final List<StreamInfoProvider> muxedStreams = root
           .getJson<List<dynamic>>('streamingData/formats')
-          ?.map((e) => _StreamInfo(e as JsonMap, StreamSource.muxed))
+          ?.whereType<JsonMap>()
+          .map((e) => _StreamInfo(e, StreamSource.muxed))
           .toList() ??
       const <StreamInfoProvider>[];
 
   ///
   late final List<StreamInfoProvider> adaptiveStreams = root
           .getJson<List<dynamic>>('streamingData/adaptiveFormats')
-          ?.map((e) => _StreamInfo(e as JsonMap, StreamSource.adaptive))
+          ?.whereType<JsonMap>()
+          .map((e) => _StreamInfo(e, StreamSource.adaptive))
           .toList() ??
       const [];
 
@@ -127,8 +139,8 @@ class PlayerResponse {
           .getJson<List<dynamic>>(
             'captions/playerCaptionsTracklistRenderer/captionTracks',
           )
-          ?.map((e) => ClosedCaptionTrack(e as JsonMap))
-          .cast<ClosedCaptionTrack>()
+          ?.whereType<JsonMap>()
+          .map((e) => ClosedCaptionTrack(e))
           .toList() ??
       const [];
 

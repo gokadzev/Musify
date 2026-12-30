@@ -19,13 +19,21 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-List<dynamic> filterSongsByQuery(List<dynamic> songsList, String searchQuery) {
-  if (searchQuery.isEmpty) return songsList;
-
+List<({int index, dynamic song})> filterSongsByQueryWithIndices(
+  List<dynamic> songsList,
+  String searchQuery,
+) {
   final q = searchQuery.toLowerCase();
-  return songsList.where((s) {
-    final title = (s['title'] ?? '').toString().toLowerCase();
-    final artist = (s['artist'] ?? '').toString().toLowerCase();
+  bool matches(dynamic song) {
+    if (q.isEmpty) return true;
+    final title = (song['title'] ?? '').toString().toLowerCase();
+    final artist = (song['artist'] ?? '').toString().toLowerCase();
     return title.contains(q) || artist.contains(q);
-  }).toList();
+  }
+
+  return [
+    for (var index = 0; index < songsList.length; index++)
+      if (matches(songsList[index]))
+        (index: index, song: songsList[index]),
+  ];
 }

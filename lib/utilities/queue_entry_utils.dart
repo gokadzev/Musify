@@ -72,6 +72,7 @@ int? appendedQueueIndexForSourceIndex(
 
 ({List<Map> songs, int currentIndex}) restoreQueueOrder({
   required Iterable<Map> originalSongs,
+  required Iterable<Map> currentSongs,
   required Map currentSong,
   required List<Map> unplayedManualSongs,
   required Set<String> manualSongIds,
@@ -95,6 +96,21 @@ int? appendedQueueIndexForSourceIndex(
     currentIndex = 0;
   }
   restoredSongs.insertAll(currentIndex + 1, unplayedManualSongs);
+
+  final restoredIds = restoredSongs.map(queueEntryIds.ensureId).toSet();
+  var beforeCurrent = true;
+  for (final song in currentSongs) {
+    final entryId = queueEntryIds.ensureId(song);
+    if (entryId == currentQueueEntryId) {
+      beforeCurrent = false;
+    } else if (restoredIds.add(entryId)) {
+      if (beforeCurrent) {
+        restoredSongs.insert(currentIndex++, song);
+      } else {
+        restoredSongs.add(song);
+      }
+    }
+  }
 
   return (songs: restoredSongs, currentIndex: currentIndex);
 }

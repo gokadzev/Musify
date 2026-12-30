@@ -88,4 +88,42 @@ void main() {
       );
     },
   );
+
+  test('retry after a partial migration leaves both targets recoverable', () async {
+    final oldSettings = File('${oldDir.path}/settings.hive');
+    final oldUser = File('${oldDir.path}/user.hive');
+    await oldSettings.writeAsString('new settings');
+    await oldUser.writeAsString('new user');
+    await File('${newDir.path}/settings.hive').writeAsString('old settings');
+
+    await migrateLegacyBoxFiles(oldDir: oldDir.path, newDir: newDir.path);
+
+    expect(await File('${newDir.path}/settings.hive').readAsString(), 'new settings');
+    expect(await File('${newDir.path}/settings.hive.pre-migration').readAsString(), 'old settings');
+    expect(await File('${newDir.path}/user.hive').readAsString(), 'new user');
+    expect(await oldSettings.exists(), isFalse);
+    expect(await oldUser.exists(), isFalse);
+
+    await markStorageMigrated(newDir.path);
+    await migrateLegacyBoxFiles(oldDir: oldDir.path, newDir: newDir.path);
+    expect(await File('${newDir.path}/settings.hive').readAsString(), 'new settings');
+  });
+
+  test('same-directory migration is a no-op', () async {
+    final file = File('${oldDir.path}/settings.hive');
+    await file.writeAsString('unchanged');
+
+    expect(
+      await needsStorageMigration(
+        oldDir: oldDir.path,
+        newDir: oldDir.path,
+      ),
+      isFalse,
+    );
+    await migrateLegacyBoxFiles(
+      oldDir: oldDir.path,
+      newDir: oldDir.path,
+    );
+    expect(await file.readAsString(), 'unchanged');
+  });
 }

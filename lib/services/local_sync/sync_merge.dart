@@ -90,6 +90,15 @@ class SyncDocument {
       }
       _validateKey(key);
       if (cell['deleted'] != true) _validateValue(key, cell['value']);
+      if (key[0] == 'playlistSong' && cell['occurrences'] != null) {
+        final occurrences = cell['occurrences'];
+        if (occurrences is! List ||
+            occurrences.any(
+              (song) => song is! Map || song['ytid']?.toString() != key[2],
+            )) {
+          throw const FormatException('Invalid playlist song occurrences');
+        }
+      }
       records[entry.key] = _portableCell(key[0], records[entry.key] as Map);
     }
     return SyncDocument(records: records, clock: raw['clock']);
@@ -120,6 +129,10 @@ class SyncDocument {
       ...Map<String, dynamic>.from(cell),
       if (kinds.contains(kind) && cell['value'] is Map)
         'value': _portableMap(cell['value'] as Map),
+      if (kind == 'playlistSong' && cell['occurrences'] is List)
+        'occurrences': (cell['occurrences'] as List)
+            .map((song) => _portableMap(song as Map))
+            .toList(),
     };
   }
 
@@ -144,11 +157,25 @@ class SyncDocument {
     Map<String, dynamic>? baseline,
     String device,
   ) {
-    if (baseline != null && canonicalSync(current) == canonicalSync(baseline)) {
+    final nowOccurrences = <String, List<Map<String, dynamic>>>{};
+    final beforeOccurrences = <String, List<Map<String, dynamic>>>{};
+    final now = flatten(current, playlistSongOccurrences: nowOccurrences);
+    // Upgrade old cells from the local baseline without replacing newer data.
+    final missingOccurrences = nowOccurrences.keys.where((key) {
+      final cell = records[key] as Map?;
+      return cell != null &&
+          cell['deleted'] != true &&
+          cell['occurrences'] == null &&
+          sameSyncValue(cell['value'], now[key]);
+    }).toSet();
+    if (missingOccurrences.isEmpty &&
+        baseline != null &&
+        canonicalSync(current) == canonicalSync(baseline)) {
       return false;
     }
-    final now = flatten(current);
-    final before = baseline == null ? <String, dynamic>{} : flatten(baseline);
+    final before = baseline == null
+        ? <String, dynamic>{}
+        : flatten(baseline, playlistSongOccurrences: beforeOccurrences);
     final resetKey = _key('recapReset', '', '');
     // A clear applies to all live history records, including those hidden by
     // the materialized 100-item limit.
@@ -208,6 +235,8 @@ class SyncDocument {
           'device': e.key == resetKey && reset != null ? device : '',
           'deleted': false,
           'value': e.value,
+          if (nowOccurrences.containsKey(e.key))
+            'occurrences': nowOccurrences[e.key],
           if (_parts(e.key)[0] == 'recapMonth' && reset != null) 'epoch': reset,
           if (_aggregated(_parts(e.key)[0])) 'generation': [0, ''],
         };
@@ -230,7 +259,10 @@ class SyncDocument {
             .where(
               (key) =>
                   (resetChanged && _parts(key)[0] == 'recapMonth') ||
+                  missingOccurrences.contains(key) ||
                   canonicalSync(now[key]) != canonicalSync(before[key]) ||
+                  canonicalSync(nowOccurrences[key]) !=
+                      canonicalSync(beforeOccurrences[key]) ||
                   now.containsKey(key) != before.containsKey(key),
             )
             .toList()
@@ -247,6 +279,7 @@ class SyncDocument {
         'device': device,
         'deleted': deleted,
         'value': now[key],
+        if (nowOccurrences.containsKey(key)) 'occurrences': nowOccurrences[key],
         if (kind == 'recapMonth') 'epoch': epoch,
         if (_aggregated(kind))
           'generation': deleted || previous?['deleted'] == true
@@ -314,7 +347,19 @@ class SyncDocument {
       if ((b['value'] as List).isEmpty && (a['value'] as List).isNotEmpty)
         return a;
     }
-    final newest = _compare(a, b) >= 0 ? a : b;
+    var comparison = _compare(a, b);
+    if (comparison == 0 && kind == 'playlistSong') {
+      final left = a['occurrences'];
+      final right = b['occurrences'];
+      if (left == null && right != null) {
+        comparison = -1;
+      } else if (left != null && right == null) {
+        comparison = 1;
+      } else if (left != null && right != null) {
+        comparison = canonicalSync(left).compareTo(canonicalSync(right));
+      }
+    }
+    final newest = comparison >= 0 ? a : b;
     if (!_aggregated(kind)) return newest;
     if (kind == 'recapMonth') {
       final epoch = _compareEpoch(a['epoch'], b['epoch']);
@@ -395,14 +440,30 @@ class SyncDocument {
       final songs = entries('playlistSong', e.key);
       final order = (live[_key('playlistSongOrder', e.key, '')] as List? ?? [])
           .cast<String>();
-      final remaining = songs.keys.toSet();
+      // The order names every copy: the same song may sit in it twice.
+      final unlisted = songs.keys.toSet()..removeAll(order);
       final ids = [
-        ...order.where(remaining.remove),
-        ...(remaining.toList()..sort()),
+        ...order.where(songs.containsKey),
+        ...(unlisted.toList()..sort()),
       ];
+      // Older peers can still read the shared song value; newer peers use the
+      // optional cell metadata to restore each occurrence independently.
+      final occurrenceIndexes = <String, int>{};
       final playlist = {
         ...e.value as Map,
-        'list': ids.map((id) => songs[id]).toList(),
+        'list': ids.map((id) {
+          final index = occurrenceIndexes.update(
+            id,
+            (value) => value + 1,
+            ifAbsent: () => 0,
+          );
+          final cell = records[_key('playlistSong', e.key, id)] as Map;
+          final occurrences = cell['occurrences'];
+          final song = occurrences is List && index < occurrences.length
+              ? occurrences[index] as Map
+              : songs[id] as Map;
+          return _portableMap(song);
+        }).toList(),
       };
       final location = live[_key('playlistLocation', '', e.key)];
       if (location is String && nested.containsKey(location)) {
@@ -476,7 +537,10 @@ class SyncDocument {
     };
   }
 
-  static Map<String, dynamic> flatten(Map<String, dynamic> library) {
+  static Map<String, dynamic> flatten(
+    Map<String, dynamic> library, {
+    Map<String, List<Map<String, dynamic>>>? playlistSongOccurrences,
+  }) {
     final result = <String, dynamic>{};
     void mapList(
       String kind,
@@ -487,7 +551,7 @@ class SyncDocument {
     }) {
       if (raw == null) return;
       if (raw is! List) throw FormatException('Invalid $kind list');
-      final ids = <String>[];
+      final ids = <String>{};
       for (final item in raw) {
         final id = strings
             ? item.toString()
@@ -499,13 +563,12 @@ class SyncDocument {
         // whole library from syncing.
         if (id == null || id.isEmpty) continue;
         if (kind != 'searchHistory' && !isSafeId(id)) continue;
-        if (ids.contains(id)) continue;
-        ids.add(id);
+        if (!ids.add(id)) continue;
         result[_key(kind, parent, id)] = strings
             ? true
             : _portableMap(item as Map);
       }
-      if (order) result[_key('${kind}Order', '', parent)] = ids;
+      if (order) result[_key('${kind}Order', '', parent)] = ids.toList();
     }
 
     mapList('likedSongs', library['likedSongs']);
@@ -528,11 +591,20 @@ class SyncDocument {
       result[_key('customPlaylists', '', id)] = metadata;
       result[_key('playlistLocation', '', id)] = folder;
       final ids = <String>[];
+      final seen = <String>{};
       for (final song in item['list']) {
         final songId = song is Map ? song['ytid']?.toString() : null;
         if (songId == null || !isSyncableId(songId)) continue;
-        if (!ids.contains(songId)) ids.add(songId);
-        result[_key('playlistSong', id, songId)] = _portableMap(song as Map);
+        ids.add(songId);
+        final key = _key('playlistSong', id, songId);
+        final portable = _portableMap(song as Map);
+        final previous = result[key];
+        if (!seen.add(songId) &&
+            previous is Map<String, dynamic> &&
+            playlistSongOccurrences != null) {
+          (playlistSongOccurrences[key] ??= [previous]).add(portable);
+        }
+        result[key] = portable;
       }
       result[_key('playlistSongOrder', id, '')] = ids;
     }
@@ -627,20 +699,11 @@ class SyncDocument {
   }
 
   static Map<String, dynamic> _portableMap(Map raw) {
-    const localKeys = {
-      'audioPath',
-      'artworkPath',
-      'artWorkPath',
-      'filePath',
-      'downloadPath',
-      'localPath',
-      'path',
-    };
     Object? portable(Object? value) {
       if (value is Map) {
         return <String, dynamic>{
           for (final entry in value.entries)
-            if (!localKeys.contains(entry.key))
+            if (!deviceLocalPathKeys.contains(entry.key))
               entry.key.toString(): portable(entry.value),
         };
       }

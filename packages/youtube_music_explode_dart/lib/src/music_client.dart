@@ -178,7 +178,7 @@ class MusicClient {
       'context': _remixContext,
       'query': normalizedQuery,
       'params': _artistsSearchParams,
-    });
+    }, validate: true);
 
     final results = <MusicArtist>[];
     final seen = <String>{};
@@ -433,7 +433,7 @@ class MusicClient {
       'context': _remixContext,
       'browseId': browseId,
       if (params != null) 'params': params,
-    });
+    }, validate: true);
   }
 
   /// Every release of the artist page: the grid behind each shelf's "More"
