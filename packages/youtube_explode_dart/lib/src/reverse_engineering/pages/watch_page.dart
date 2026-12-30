@@ -203,8 +203,9 @@ class WatchPageInitialData extends InitialData {
       final contents = root.getJson<List<dynamic>>(
         'contents/twoColumnWatchNextResults/results/results/contents',
       );
-      final primaryInfo = contents?.firstWhereOrNull(
-          (e) => e['videoPrimaryInfoRenderer'] != null) as JsonMap?;
+      final primaryInfo = contents
+          ?.whereType<JsonMap>()
+          .firstWhereOrNull((e) => e['videoPrimaryInfoRenderer'] != null);
       final topLevelButtons = primaryInfo?.getJson<List<dynamic>>(
         'videoPrimaryInfoRenderer/videoActions/menuRenderer/topLevelButtons',
       );
@@ -213,15 +214,16 @@ class WatchPageInitialData extends InitialData {
         return null;
       }
 
-      final likes =
-          (topLevelButtons.elementAtOrNull(0) as JsonMap?)?.getJson<String>(
-                'segmentedLikeDislikeButtonViewModel/likeButtonViewModel/likeButtonViewModel/toggleButtonViewModel/toggleButtonViewModel/defaultButtonViewModel/buttonViewModel/accessibilityText',
-              ) ??
-              (topLevelButtons.firstWhereOrNull(
-                      (e) => e['toggleButtonRenderer'] != null) as JsonMap?)
-                  ?.getJson<String>(
-                'toggleButtonRenderer/defaultText/accessibility/accessibilityData/label',
-              );
+      final likes = (topLevelButtons.whereType<JsonMap>().elementAtOrNull(0))
+              ?.getJson<String>(
+            'segmentedLikeDislikeButtonViewModel/likeButtonViewModel/likeButtonViewModel/toggleButtonViewModel/toggleButtonViewModel/defaultButtonViewModel/buttonViewModel/accessibilityText',
+          ) ??
+          (topLevelButtons
+                  .whereType<JsonMap>()
+                  .firstWhereOrNull((e) => e['toggleButtonRenderer'] != null))
+              ?.getJson<String>(
+            'toggleButtonRenderer/defaultText/accessibility/accessibilityData/label',
+          );
 
       return likes.parseInt();
     }
@@ -233,14 +235,16 @@ class WatchPageInitialData extends InitialData {
       final contents = root.getJson<List<dynamic>>(
         'contents/twoColumnWatchNextResults/results/results/contents',
       );
-      final primaryInfo = contents?.firstWhereOrNull(
-          (e) => e['videoPrimaryInfoRenderer'] != null) as JsonMap?;
+      final primaryInfo = contents
+          ?.whereType<JsonMap>()
+          .firstWhereOrNull((e) => e['videoPrimaryInfoRenderer'] != null);
       final topLevelButtons = primaryInfo?.getJson<List<dynamic>>(
         'videoPrimaryInfoRenderer/videoActions/menuRenderer/topLevelButtons',
       );
       final likes = (topLevelButtons
-              ?.where((e) => e['toggleButtonRenderer'] != null)
-              .elementAtSafe(1) as JsonMap?)
+              ?.whereType<JsonMap>()
+              .where((e) => e['toggleButtonRenderer'] != null)
+              .elementAtSafe(1))
           ?.getJson<String>(
         'toggleButtonRenderer/defaultText/accessibility/accessibilityData/label',
       );
@@ -252,21 +256,22 @@ class WatchPageInitialData extends InitialData {
 
   List<MusicData>? getMusicData() {
     final panels = root.getJson<List<dynamic>>('engagementPanels');
-    final section = panels?.firstWhereOrNull((e) =>
-        e['engagementPanelSectionListRenderer'] != null &&
-        e['engagementPanelSectionListRenderer']['panelIdentifier'] ==
-            'engagement-panel-structured-description') as JsonMap?;
+    final section = panels?.whereType<JsonMap>().firstWhereOrNull((e) =>
+        e.getJson<String>(
+            'engagementPanelSectionListRenderer/panelIdentifier') ==
+        'engagement-panel-structured-description');
     final items = section?.getJson<List<dynamic>>(
       'engagementPanelSectionListRenderer/content/structuredDescriptionContentRenderer/items',
     );
-    final cardList =
-        items?.firstWhereOrNull((e) => e['horizontalCardListRenderer'] != null)
-            as JsonMap?;
+    final cardList = items
+        ?.whereType<JsonMap>()
+        .firstWhereOrNull((e) => e['horizontalCardListRenderer'] != null);
     final cards = cardList?.getJson<List<dynamic>>(
       'horizontalCardListRenderer/cards',
     );
     return cards
-        ?.map((e) => (e as JsonMap).getJson<JsonMap>('videoAttributeViewModel'))
+        ?.whereType<JsonMap>()
+        .map((e) => e.getJson<JsonMap>('videoAttributeViewModel'))
         .nonNulls
         .map((e) => (
               song: e.getT<String>('title'),

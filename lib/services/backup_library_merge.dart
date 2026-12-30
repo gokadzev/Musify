@@ -10,13 +10,7 @@ const backupLibraryKeys = [
 ];
 
 const _deviceOnlyKeys = {
-  'audioPath',
-  'artworkPath',
-  'artWorkPath',
-  'filePath',
-  'downloadPath',
-  'localPath',
-  'path',
+  ...deviceLocalPathKeys,
   'downloadedAt',
   'isOffline',
   'hasLocalArtwork',

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musify/services/desktop_media_artwork.dart';
+
+class _RealHttpOverrides extends HttpOverrides {}
 
 Future<List<int>> _stripedImage(int width, int height) async {
   final recorder = ui.PictureRecorder();
@@ -103,6 +106,99 @@ void main() {
       await cache.resolve(Uri.parse('https://example.com/missing')),
       isNull,
     );
+  });
+
+  test(
+    'local artwork is accepted at the byte limit and rejected above it',
+    () async {
+      final png = await _stripedImage(30, 10);
+      final bytes = Uint8List(DesktopMediaArtwork.maxSourceBytes + 1)
+        ..setRange(0, png.length, png);
+      final source = File('${directory.path}/cover.png');
+      final cache = DesktopMediaArtwork(cacheDirectory: () async => directory);
+
+      await source.writeAsBytes(
+        bytes.sublist(0, DesktopMediaArtwork.maxSourceBytes),
+      );
+      expect(await cache.resolve(source.uri), isNotNull);
+
+      final oversized = File('${directory.path}/oversized.png');
+      await oversized.writeAsBytes(bytes);
+      expect(await cache.resolve(oversized.uri), isNull);
+    },
+  );
+
+  test('HTTP artwork is bounded with and without a content length', () async {
+    final png = await _stripedImage(30, 10);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var requests = 0;
+    server.listen((request) async {
+      requests++;
+      final oversized = request.uri.path != '/valid';
+      final length = DesktopMediaArtwork.maxSourceBytes + (oversized ? 1 : 0);
+      if (request.uri.path == '/declared') {
+        request.response.contentLength = length;
+      }
+      request.response.add(png);
+      request.response.add(Uint8List(length - png.length));
+      try {
+        await request.response.close();
+      } on SocketException {
+        // The client may close the connection as soon as the limit is reached.
+      }
+    });
+
+    final cache = DesktopMediaArtwork(cacheDirectory: () async => directory);
+    final base = 'http://127.0.0.1:${server.port}';
+    await HttpOverrides.runZoned(() async {
+      expect(await cache.resolve(Uri.parse('$base/valid')), isNotNull);
+      expect(await cache.resolve(Uri.parse('$base/chunked')), isNull);
+      expect(await cache.resolve(Uri.parse('$base/declared')), isNull);
+    }, createHttpClient: _RealHttpOverrides().createHttpClient);
+    expect(requests, 3);
+  });
+
+  test('injected artwork readers cannot bypass the byte limit', () async {
+    final png = await _stripedImage(30, 10);
+    final bytes = Uint8List(DesktopMediaArtwork.maxSourceBytes + 1)
+      ..setRange(0, png.length, png);
+    final cache = DesktopMediaArtwork(
+      cacheDirectory: () async => directory,
+      read: (_) async => bytes,
+    );
+    expect(await cache.resolve(Uri.parse('https://example.com/large')), isNull);
+  });
+
+  test('artwork with excessive dimensions is rejected', () async {
+    final bytes = await _stripedImage(16385, 1);
+    final cache = DesktopMediaArtwork(
+      cacheDirectory: () async => directory,
+      read: (_) async => bytes,
+    );
+    expect(await cache.resolve(Uri.parse('https://example.com/wide')), isNull);
+  });
+
+  test('very tall and wide artwork remains center-cropped', () async {
+    for (final size in [(20, 4096), (4096, 20)]) {
+      final bytes = await _stripedImage(size.$1, size.$2);
+      final cache = DesktopMediaArtwork(
+        cacheDirectory: () async => directory,
+        read: (_) async => bytes,
+      );
+      final result = await cache.resolve(
+        Uri.parse('https://example.com/${size.$1}-${size.$2}.png'),
+      );
+      expect(result, isNotNull);
+      final codec = await ui.instantiateImageCodec(
+        await File.fromUri(result!).readAsBytes(),
+      );
+      final image = (await codec.getNextFrame()).image;
+      final pixels = (await image.toByteData())!;
+      expect(pixels.getUint32((256 * image.width + 256) * 4), 0x00aa00ff);
+      image.dispose();
+      codec.dispose();
+    }
   });
 
   test('failed downloads can recover on the next request', () async {

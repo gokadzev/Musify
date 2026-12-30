@@ -303,20 +303,11 @@ class LibraryMergeService {
 
   // Local file paths are never exchanged, but remain useful on this device.
   static Object? _keepLocalPaths(Object? merged, Object? local) {
-    const keys = {
-      'audioPath',
-      'artworkPath',
-      'artWorkPath',
-      'filePath',
-      'downloadPath',
-      'localPath',
-      'path',
-    };
     if (merged is Map && local is Map) {
       return <String, dynamic>{
         for (final e in merged.entries)
           e.key.toString(): _keepLocalPaths(e.value, local[e.key]),
-        for (final key in keys)
+        for (final key in deviceLocalPathKeys)
           if (local.containsKey(key)) key: local[key],
       };
     }
