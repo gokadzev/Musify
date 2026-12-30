@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/utilities/playlist_utils.dart';
 
 void main() {
   late Directory directory;
@@ -169,6 +170,75 @@ void main() {
     ]);
     expect(userLikedPlaylists.value.first['title'], 'first');
   });
+
+  test('import duplicate detection compares title and ordered song IDs', () {
+    final playlist = {'title': 'Mix'};
+    final existing = [
+      {
+        'title': 'Mix',
+        'list': [
+          {'ytid': 'a'},
+          {'ytid': 42},
+          {'ytid': null},
+        ],
+      },
+    ];
+
+    expect(
+      PlaylistUtils.playlistExists(playlist, ['a', '42'], existing),
+      isTrue,
+    );
+    expect(
+      PlaylistUtils.playlistExists(playlist, ['42', 'a'], existing),
+      isFalse,
+    );
+    expect(PlaylistUtils.playlistExists(playlist, ['a'], existing), isFalse);
+    expect(
+      PlaylistUtils.playlistExists({'title': 'Other'}, ['a', '42'], existing),
+      isFalse,
+    );
+  });
+
+  test(
+    'offline library filtering excludes only playlists already in folders',
+    () {
+      final offline = [
+        {'ytid': 'inside'},
+        {'ytid': 'outside'},
+        {'ytid': 42},
+        {'title': 'no id'},
+      ];
+      final folders = [
+        {
+          'playlists': [
+            {'ytid': 'inside'},
+            42,
+          ],
+        },
+      ];
+
+      final visible = PlaylistUtils.filterOfflinePlaylistsNotInFolders(
+        offline,
+        folders,
+      );
+      expect(visible, [offline[1], offline[3]]);
+      expect(
+        PlaylistUtils.excludePlaylistsWithIds(
+          [
+            {'ytid': 'outside'},
+            {'ytid': 'other'},
+          ],
+          visible
+              .map((playlist) => playlist['ytid']?.toString())
+              .whereType<String>()
+              .toSet(),
+        ),
+        [
+          {'ytid': 'other'},
+        ],
+      );
+    },
+  );
 
   testWidgets('a missing destination leaves the source folder untouched', (
     tester,

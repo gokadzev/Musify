@@ -223,10 +223,10 @@ class _LibraryPageState extends State<LibraryPage> {
           folders,
         );
 
-    final offlineIdsNotInFolders = PlaylistUtils.offlinePlaylistIdsNotInFolders(
-      visibleOfflinePlaylists,
-      folders,
-    );
+    final offlineIdsNotInFolders = offlinePlaylistsNotInFolders
+        .map((playlist) => playlist['ytid']?.toString())
+        .whereType<String>()
+        .toSet();
 
     final allPlaylistsNotInFolders = getPlaylistsNotInFolders();
     final playlistsNotInFolders = PlaylistUtils.excludePlaylistsWithIds(
