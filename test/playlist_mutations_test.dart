@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
+import 'package:musify/localization/app_localizations_en.dart';
 import 'package:musify/main.dart' as app;
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
@@ -17,12 +19,38 @@ import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/widgets/song_bar.dart';
 import 'package:rxdart/rxdart.dart';
 
+class _MatchingSongTitles extends AppLocalizationsEn {
+  @override
+  String get likedSongs => 'Songs';
+  @override
+  String get offlineSongs => 'Songs';
+  @override
+  String get recentlyPlayed => 'Songs';
+}
+
+class _MatchingSongTitlesDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _MatchingSongTitlesDelegate();
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'en';
+
+  @override
+  Future<AppLocalizations> load(Locale locale) async => _MatchingSongTitles();
+
+  @override
+  bool shouldReload(_MatchingSongTitlesDelegate old) => false;
+}
+
 class _RecordingAudioHandler extends Fake implements MusifyAudioHandler {
   @override
   final mediaItem = BehaviorSubject<MediaItem?>.seeded(null);
 
   int? selectedIndex;
   Map? selectedPlaylist;
+  List<Map>? queuedSongs;
+  bool? queueReplace;
+  bool? queueShuffle;
 
   @override
   Future<void> playPlaylistSong({
@@ -32,6 +60,18 @@ class _RecordingAudioHandler extends Fake implements MusifyAudioHandler {
   }) async {
     selectedIndex = songIndex;
     selectedPlaylist = playlist;
+  }
+
+  @override
+  Future<void> addPlaylistToQueue(
+    List<Map> songs, {
+    bool replace = false,
+    int? startIndex,
+    bool? shuffle,
+  }) async {
+    queuedSongs = songs;
+    queueReplace = replace;
+    queueShuffle = shuffle;
   }
 }
 
@@ -204,6 +244,99 @@ void main() {
     expect(updateCustomPlaylist({'ytid': 'missing'}), isNull);
     expect(userCustomPlaylists.value, isEmpty);
     expect(userPlaylistFolders.value, same(folders));
+  });
+
+  testWidgets('song pages use their own library when titles match', (
+    tester,
+  ) async {
+    final handler = _RecordingAudioHandler();
+    app.audioHandler = handler;
+    addTearDown(handler.mediaItem.close);
+    final oldOfflineMode = offlineMode.value;
+    final oldOfflineSort = offlineSortSetting;
+    offlineMode.value = true;
+    offlineSortSetting = 'title';
+    addTearDown(() {
+      offlineMode.value = oldOfflineMode;
+      offlineSortSetting = oldOfflineSort;
+      userLikedSongsList.value = [];
+      userOfflineSongs.value = [];
+      userRecentlyPlayed.value = [];
+    });
+
+    final artwork = '${Directory.current.path}/assets/icons/musify_icon.png';
+    final first = {
+      'ytid': 'first',
+      'title': 'A Song',
+      'artist': 'Band',
+      'artworkPath': artwork,
+    };
+    final second = {
+      'ytid': 'second',
+      'title': 'B Song',
+      'artist': 'Band',
+      'artworkPath': artwork,
+    };
+    userLikedSongsList.value = [first];
+    userOfflineSongs.value = [second, first];
+    userRecentlyPlayed.value = [second];
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final (page, displayed, shuffled) in [
+      ('liked', [first], [first]),
+      ('offline', [first, second], [second, first]),
+      ('recents', [second], [second]),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            _MatchingSongTitlesDelegate(),
+            ...AppLocalizations.localizationsDelegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UserSongsPage(page: page),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rows = tester.widgetList<SongBar>(find.byType(SongBar)).toList();
+      expect(rows.map((row) => row.song), displayed);
+      expect(
+        rows.every((row) => row.isFromLikedSongs == (page == 'liked')),
+        isTrue,
+      );
+      expect(
+        rows.every((row) => row.isRecentSong == (page == 'recents')),
+        isTrue,
+      );
+      expect(
+        find.byIcon(FluentIcons.delete_24_regular),
+        page == 'recents' ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byType(FilterChip),
+        page == 'offline' ? findsWidgets : findsNothing,
+      );
+
+      await tester.tap(find.text('Play'));
+      expect(handler.selectedIndex, 0);
+      expect(handler.selectedPlaylist!['list'], displayed);
+      await tester.tap(find.text('Shuffle'));
+      expect(handler.queuedSongs, shuffled);
+      expect(handler.queueReplace, isTrue);
+      expect(handler.queueShuffle, isTrue);
+
+      if (page == 'liked') {
+        userLikedSongsList.value = [second];
+        await tester.pumpAndSettle();
+        expect(tester.widget<SongBar>(find.byType(SongBar)).song, second);
+        await tester.tap(find.text('Play'));
+        expect(handler.selectedPlaylist!['list'], [second]);
+      }
+    }
   });
 
   testWidgets('song screens play the selected duplicate after filtering', (

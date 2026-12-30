@@ -55,6 +55,16 @@ class _UserSongsPageState extends State<UserSongsPage> {
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
 
+  ValueNotifier<List> get _songs => switch (widget.page) {
+    'liked' => userLikedSongsList,
+    'offline' => userOfflineSongs,
+    _ => userRecentlyPlayed,
+  };
+
+  bool get _isLikedSongs => widget.page == 'liked';
+  bool get _isOfflineSongs => widget.page == 'offline';
+  bool get _isRecentlyPlayed => widget.page == 'recents';
+
   @override
   void initState() {
     super.initState();
@@ -74,22 +84,15 @@ class _UserSongsPageState extends State<UserSongsPage> {
   Widget build(BuildContext context) {
     final title = getTitle(widget.page, context);
     final icon = getIcon(widget.page);
-    final isOfflineSongs = title == context.l10n!.offlineSongs;
-
     return Scaffold(
       body: Padding(
         padding: commonSingleChildScrollViewPadding,
         child: ValueListenableBuilder(
-          valueListenable: widget.page == 'liked'
-              ? userLikedSongsList
-              : widget.page == 'offline'
-              ? userOfflineSongs
-              : userRecentlyPlayed,
+          valueListenable: _songs,
           builder: (_, songsList, __) => _buildCustomScrollView(
             title,
             icon,
-            songsList.length,
-            isOfflineSongs,
+            songsList,
           ),
         ),
       ),
@@ -106,8 +109,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
   Widget _buildCustomScrollView(
     String title,
     IconData icon,
-    int songsLength,
-    bool isOfflineSongs,
+    List songs,
   ) {
     return CustomScrollView(
       slivers: [
@@ -116,10 +118,10 @@ class _UserSongsPageState extends State<UserSongsPage> {
           artwork: PlaylistHeroArtwork({'title': title}, cubeIcon: icon),
         ),
         SliverToBoxAdapter(
-          child: _buildHeaderSection(title, icon, songsLength, isOfflineSongs),
+          child: _buildHeaderSection(title, songs.length),
         ),
-        buildSongList(title),
-        if (songsLength == 0)
+        _buildSongList(title, songs),
+        if (songs.isEmpty)
           SliverToBoxAdapter(
             child: SizedBox(
               height:
@@ -154,12 +156,9 @@ class _UserSongsPageState extends State<UserSongsPage> {
 
   Widget _buildHeaderSection(
     String title,
-    IconData icon,
     int songsLength,
-    bool isOfflineSongs,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isRecentlyPlayed = title == context.l10n!.recentlyPlayed;
 
     return Column(
       children: [
@@ -178,13 +177,9 @@ class _UserSongsPageState extends State<UserSongsPage> {
                     icon: const Icon(FluentIcons.play_24_filled),
                     label: Text(context.l10n!.play),
                     onPressed: () {
-                      final songsList = widget.page == 'liked'
-                          ? userLikedSongsList.value
-                          : widget.page == 'offline'
-                          ? userOfflineSongs.value
-                          : userRecentlyPlayed.value;
+                      final songsList = _songs.value;
                       var sortedList = songsList;
-                      if (isOfflineSongs) {
+                      if (_isOfflineSongs) {
                         sortedList = _sortOfflineSongsLocal(
                           songsList,
                           _getCurrentOfflineSortType(),
@@ -214,11 +209,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
                     icon: const Icon(FluentIcons.arrow_shuffle_24_filled),
                     label: Text(context.l10n!.shuffle),
                     onPressed: () async {
-                      final songs = widget.page == 'liked'
-                          ? userLikedSongsList.value
-                          : widget.page == 'offline'
-                          ? userOfflineSongs.value
-                          : userRecentlyPlayed.value;
+                      final songs = _songs.value;
                       if (songs.isEmpty) return;
                       await audioHandler.addPlaylistToQueue(
                         List<Map>.from(songs.whereType<Map>()),
@@ -231,7 +222,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
               ],
             ),
           ),
-          if (isRecentlyPlayed) ...[
+          if (_isRecentlyPlayed) ...[
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -239,7 +230,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
             ),
           ],
         ],
-        if (isOfflineSongs && songsLength > 1) ...[
+        if (_isOfflineSongs && songsLength > 1) ...[
           const SizedBox(height: 20),
           SortChips<OfflineSortType>(
             currentSortType: _getCurrentOfflineSortType(),
@@ -297,23 +288,14 @@ class _UserSongsPageState extends State<UserSongsPage> {
     );
   }
 
-  Widget buildSongList(String title) {
-    final isLikedSongs = title == context.l10n!.likedSongs;
-    final isRecentlyPlayed = title == context.l10n!.recentlyPlayed;
-    final isOfflineSongs = title == context.l10n!.offlineSongs;
-
+  Widget _buildSongList(String title, List songsList) {
     return ValueListenableBuilder<String>(
       valueListenable: _searchQueryNotifier,
       builder: (_, searchQuery, __) {
-        final songsList = widget.page == 'liked'
-            ? userLikedSongsList.value
-            : widget.page == 'offline'
-            ? userOfflineSongs.value
-            : userRecentlyPlayed.value;
         final listKeyScope = 'user_song_${widget.page}';
         final isSearching = searchQuery.isNotEmpty;
         var sortedList = songsList;
-        if (isOfflineSongs) {
+        if (_isOfflineSongs) {
           sortedList = _sortOfflineSongsLocal(
             songsList,
             _getCurrentOfflineSortType(),
@@ -331,7 +313,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
         };
 
         if (displayList.isEmpty) {
-          final emptyIcon = isLikedSongs
+          final emptyIcon = _isLikedSongs
               ? FluentIcons.heart_24_regular
               : FluentIcons.text_bullet_list_24_filled;
           return EmptyPlaylistState(
@@ -341,7 +323,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
         }
 
         return SliverList(
-          key: isOfflineSongs && !isSearching
+          key: _isOfflineSongs && !isSearching
               ? ValueKey(_getCurrentOfflineSortType())
               : null,
           delegate: SliverChildBuilderDelegate((context, index) {
@@ -356,7 +338,6 @@ class _UserSongsPageState extends State<UserSongsPage> {
                 entry.index,
                 borderRadius,
                 playlist,
-                isRecentSong: isRecentlyPlayed,
               ),
             );
           }, childCount: displayList.length),
@@ -370,11 +351,8 @@ class _UserSongsPageState extends State<UserSongsPage> {
     int index,
     int fullIndex,
     BorderRadius borderRadius,
-    Map playlist, {
-    bool isRecentSong = false,
-  }) {
-    final isLikedSongs = playlist['title'] == context.l10n!.likedSongs;
-
+    Map playlist,
+  ) {
     return SongBar(
       key: listItemKey('user_song', index, song),
       song,
@@ -386,8 +364,8 @@ class _UserSongsPageState extends State<UserSongsPage> {
         );
       },
       borderRadius: borderRadius,
-      isRecentSong: isRecentSong,
-      isFromLikedSongs: isLikedSongs,
+      isRecentSong: _isRecentlyPlayed,
+      isFromLikedSongs: _isLikedSongs,
     );
   }
 
