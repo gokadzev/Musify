@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/playlists_manager.dart';
 
 void main() {
@@ -134,4 +136,156 @@ void main() {
     expect(pinnedPlaylistIds.value, isEmpty);
     expect(userPlaylistFolders.value.single['playlists'], isEmpty);
   });
+
+  testWidgets('a missing destination leaves the source folder untouched', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    final playlist = {
+      'ytid': 'custom',
+      'source': 'user-created',
+      'list': <dynamic>[],
+    };
+    final folders = <Map>[
+      {
+        'id': 'source',
+        'name': 'Source',
+        'playlists': [playlist],
+      },
+    ];
+    userPlaylistFolders.value = folders;
+    await tester.runAsync(
+      () => Hive.box('user').put('playlistFolders', folders),
+    );
+
+    expect(
+      movePlaylistToFolder(playlist, 'missing', context),
+      AppLocalizations.of(context)!.error,
+    );
+
+    expect(userPlaylistFolders.value.single['playlists'], [playlist]);
+    expect(folders.single['playlists'], [playlist]);
+    expect(
+      (Hive.box('user').get('playlistFolders') as List).single['playlists'],
+      [playlist],
+    );
+  });
+
+  testWidgets(
+    'moving a playlist uses its current contents without mutating snapshots',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(),
+        ),
+      );
+      final context = tester.element(find.byType(Scaffold));
+      final stored = {
+        'ytid': 'custom',
+        'source': 'user-created',
+        'list': [
+          {'ytid': 'new-song'},
+        ],
+      };
+      final stale = {...stored, 'list': <Map>[]};
+      final previous = <Map>[
+        {
+          'id': 'source',
+          'name': 'Source',
+          'playlists': [stored],
+        },
+        {'id': 'target', 'name': 'Target', 'playlists': <Map>[]},
+      ];
+      userPlaylistFolders.value = previous;
+
+      final result = await tester.runAsync(() async {
+        final result = movePlaylistToFolder(stale, 'target', context);
+        await Future<void>.delayed(Duration.zero);
+        await Hive.box('user').flush();
+        return result;
+      });
+      expect(result, 'Added successfully!');
+
+      expect(previous.first['playlists'], [stored]);
+      expect(previous.last['playlists'], isEmpty);
+      expect(userPlaylistFolders.value.first['playlists'], isEmpty);
+      expect(userPlaylistFolders.value.last['playlists'], [stored]);
+      final persisted = Hive.box('user').get('playlistFolders') as List;
+      expect(persisted.first['playlists'], isEmpty);
+      expect(persisted.last['playlists'], [stored]);
+    },
+  );
+
+  testWidgets('a YouTube playlist can move into a folder and back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    final playlist = {'ytid': 'youtube-id', 'source': 'user-youtube'};
+    userPlaylists.value = ['youtube-id'];
+    userPlaylistFolders.value = [
+      {'id': 'folder', 'name': 'Folder', 'playlists': <Map>[]},
+    ];
+
+    await tester.runAsync(() async {
+      movePlaylistToFolder(playlist, 'folder', context);
+      await Future<void>.delayed(Duration.zero);
+      await Hive.box('user').flush();
+    });
+    expect(userPlaylists.value, isEmpty);
+    expect(userPlaylistFolders.value.single['playlists'], [playlist]);
+
+    await tester.runAsync(() async {
+      movePlaylistToFolder(playlist, null, context);
+      await Future<void>.delayed(Duration.zero);
+      await Hive.box('user').flush();
+    });
+    expect(userPlaylists.value, ['youtube-id']);
+    expect(userPlaylistFolders.value.single['playlists'], isEmpty);
+    expect(Hive.box('user').get('playlists'), ['youtube-id']);
+  });
+
+  test(
+    'renaming and removing playlists leave earlier folder snapshots intact',
+    () {
+      final playlist = {
+        'ytid': 'custom',
+        'source': 'user-created',
+        'list': <dynamic>[],
+      };
+      final original = <Map>[
+        {
+          'id': 'folder',
+          'name': 'Before',
+          'playlists': [playlist],
+        },
+      ];
+      userPlaylistFolders.value = original;
+
+      expect(
+        renamePlaylistFolder('folder', 'After'),
+        'Folder updated successfully',
+      );
+      expect(original.single['name'], 'Before');
+      final renamed = userPlaylistFolders.value;
+      removeUserCustomPlaylist(playlist);
+      expect(renamed.single['playlists'], [playlist]);
+      expect(userPlaylistFolders.value.single['playlists'], isEmpty);
+    },
+  );
 }

@@ -627,7 +627,8 @@ bool _removePlaylistFromFolders(String playlistId) {
   var changed = false;
   final updatedFolders = List<Map>.from(userPlaylistFolders.value);
 
-  for (final folder in updatedFolders) {
+  for (var i = 0; i < updatedFolders.length; i++) {
+    final folder = updatedFolders[i];
     final folderPlaylists = List<Map>.from(folder['playlists'] ?? []);
     final previousLength = folderPlaylists.length;
     folderPlaylists.removeWhere(
@@ -635,7 +636,7 @@ bool _removePlaylistFromFolders(String playlistId) {
     );
 
     if (folderPlaylists.length != previousLength) {
-      folder['playlists'] = folderPlaylists;
+      updatedFolders[i] = {...folder, 'playlists': folderPlaylists};
       changed = true;
     }
   }
@@ -717,7 +718,10 @@ String renamePlaylistFolder(
     return context?.l10n?.folderAlreadyExists ?? 'Folder already exists';
   }
 
-  updatedFolders[folderIndex]['name'] = newName.trim();
+  updatedFolders[folderIndex] = {
+    ...updatedFolders[folderIndex],
+    'name': newName.trim(),
+  };
   userPlaylistFolders.value = updatedFolders;
 
   unawaited(
@@ -738,9 +742,21 @@ String movePlaylistToFolder(
           _findCustomPlaylist(playlist['ytid']?.toString() ?? '')?.playlist ??
           playlist;
     }
-    final updatedFolders = List<Map>.from(userPlaylistFolders.value);
+    final updatedFolders = [
+      for (final folder in userPlaylistFolders.value) {...folder},
+    ];
     final updatedCustomPlaylists = List<Map>.from(userCustomPlaylists.value);
     final updatedYoutubePlaylists = List<String>.from(userPlaylists.value);
+
+    final targetIndex = folderId == null
+        ? -1
+        : updatedFolders.indexWhere((folder) => folder['id'] == folderId);
+    if (folderId != null && targetIndex == -1) {
+      logger.log(
+        'Target folder with id $folderId not found for moving playlist',
+      );
+      return context.l10n!.error;
+    }
 
     for (final folder in updatedFolders) {
       final folderPlaylists = List<Map>.from(
@@ -750,28 +766,17 @@ String movePlaylistToFolder(
     }
 
     if (folderId != null) {
-      final targetFolder = updatedFolders.firstWhere(
-        (folder) => folder['id'] == folderId,
-        orElse: () => {},
-      );
+      final targetFolder = updatedFolders[targetIndex];
+      final folderPlaylists = List<Map>.from(targetFolder['playlists'] ?? [])
+        ..add(playlist);
+      targetFolder['playlists'] = folderPlaylists;
 
-      if (targetFolder.isNotEmpty) {
-        final folderPlaylists = List<Map>.from(targetFolder['playlists'] ?? [])
-          ..add(playlist);
-        targetFolder['playlists'] = folderPlaylists;
-
-        if (playlist['source'] == 'user-created') {
-          updatedCustomPlaylists.removeWhere(
-            (p) => p['ytid'] == playlist['ytid'],
-          );
-        } else if (playlist['source'] == 'user-youtube') {
-          updatedYoutubePlaylists.removeWhere((p) => p == playlist['ytid']);
-        }
-      } else {
-        logger.log(
-          'Target folder with id $folderId not found for moving playlist',
+      if (playlist['source'] == 'user-created') {
+        updatedCustomPlaylists.removeWhere(
+          (p) => p['ytid'] == playlist['ytid'],
         );
-        return context.l10n!.error;
+      } else if (playlist['source'] == 'user-youtube') {
+        updatedYoutubePlaylists.removeWhere((p) => p == playlist['ytid']);
       }
     } else {
       if (playlist['source'] == 'user-created') {
