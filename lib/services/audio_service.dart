@@ -37,6 +37,7 @@ import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/sponsor_block.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/media_duration.dart';
 import 'package:musify/utilities/mediaitem.dart';
@@ -2946,7 +2947,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }) {
     final segments = getCachedSponsorBlockSegments(songId);
     if (segments != null) {
-      return _buildSponsorBlockSource(audioSource, segments, songDuration);
+      return buildSkippedAudioSource(
+        audioSource,
+        segments,
+        songDuration: songDuration,
+      );
     }
     // Nothing stored yet, e.g. a song downloaded before this existed: look it
     // up now so the next playback of it skips offline too.
@@ -2961,7 +2966,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }) async {
     try {
       final segments = await getSkipSegments(songId);
-      return _buildSponsorBlockSource(audioSource, segments, songDuration);
+      return buildSkippedAudioSource(
+        audioSource,
+        segments,
+        songDuration: songDuration,
+      );
     } catch (e, stackTrace) {
       logger.log(
         'Error checking sponsor block',
@@ -2970,98 +2979,6 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       );
       return null;
     }
-  }
-
-  AudioSource? _buildSponsorBlockSource(
-    UriAudioSource audioSource,
-    List<Map<String, int>> segments,
-    Duration? songDuration,
-  ) {
-    if (segments.isEmpty) return null;
-    return buildSkippedAudioSource(
-      audioSource,
-      segments,
-      songDuration: songDuration,
-    );
-  }
-
-  @visibleForTesting
-  static AudioSource? buildSkippedAudioSource(
-    UriAudioSource source,
-    List<Map<String, int>> segments, {
-    Duration? songDuration,
-  }) {
-    final mergedSegments = _normalizeSponsorBlockSegments(segments);
-    if (mergedSegments.isEmpty) return null;
-
-    final children = <AudioSource>[];
-    final listedSeconds = songDuration?.inSeconds;
-    var lastEnd = 0;
-    for (final segment in mergedSegments) {
-      final start = segment['start'] ?? 0;
-      final end = segment['end'] ?? 0;
-      if (start > lastEnd &&
-          (listedSeconds == null || lastEnd < listedSeconds)) {
-        children.add(
-          ClippingAudioSource(
-            child: source,
-            start: Duration(seconds: lastEnd),
-            end: Duration(
-              seconds: listedSeconds != null && start > listedSeconds
-                  ? listedSeconds
-                  : start,
-            ),
-            tag: source.tag,
-          ),
-        );
-      }
-      if (end > lastEnd) lastEnd = end;
-    }
-
-    final lastCut = mergedSegments.last;
-    final reachesListedEnd =
-        listedSeconds != null &&
-        lastEnd == listedSeconds &&
-        (lastCut['start'] == 0 ||
-            lastCut['start']! >= (listedSeconds * 3) ~/ 4);
-
-    if (!reachesListedEnd) {
-      children.add(
-        ClippingAudioSource(
-          child: source,
-          start: Duration(seconds: lastEnd),
-          tag: source.tag,
-        ),
-      );
-    }
-    if (children.isEmpty) return null;
-    if (children.length == 1) return children.first;
-    // ignore: deprecated_member_use
-    return ConcatenatingAudioSource(children: children);
-  }
-
-  static List<Map<String, int>> _normalizeSponsorBlockSegments(
-    List<Map<String, int>> segments,
-  ) {
-    final sortedSegments = [
-      for (final segment in segments)
-        if ((segment['end'] ?? 0) > (segment['start'] ?? 0))
-          <String, int>{
-            'start': segment['start'] ?? 0,
-            'end': segment['end'] ?? 0,
-          },
-    ]..sort((a, b) => a['start']!.compareTo(b['start']!));
-
-    final mergedSegments = <Map<String, int>>[];
-    for (final segment in sortedSegments) {
-      if (mergedSegments.isEmpty ||
-          segment['start']! > mergedSegments.last['end']!) {
-        mergedSegments.add({...segment});
-      } else if (segment['end']! > mergedSegments.last['end']!) {
-        mergedSegments.last['end'] = segment['end']!;
-      }
-    }
-    return mergedSegments;
   }
 
   Future<void> skipToSong(int newIndex) async {

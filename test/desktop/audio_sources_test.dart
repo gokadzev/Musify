@@ -5,57 +5,85 @@ import 'package:just_audio/just_audio.dart';
 // ignore: implementation_imports
 import 'package:just_audio_media_kit/src/audio_sources.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
-import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/sponsor_block.dart';
 
 void main() {
   final uriSource = AudioSource.uri(Uri.parse('https://example.com/audio'));
 
   test('SponsorBlock full-song cut falls back to the plain source', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 0, 'end': 200},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isNull);
   });
 
   test('SponsorBlock outro cut does not append a tail clip', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 180, 'end': 200},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isA<ClippingAudioSource>());
   });
 
   test('SponsorBlock middle cut keeps the tail', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 110},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
   test('SponsorBlock unknown duration keeps the existing tail', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 110},
     ]);
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
   test('SponsorBlock overlapping segments are merged', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 130},
       {'start': 120, 'end': 140},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isA<ConcatenatingAudioSource>());
+    final children = (source as ConcatenatingAudioSource).children;
+    expect(children, hasLength(2));
+    expect(
+      (children.first as ClippingAudioSource).end,
+      const Duration(seconds: 100),
+    );
+    expect(
+      (children.last as ClippingAudioSource).start,
+      const Duration(seconds: 140),
+    );
   });
 
   test('SponsorBlock unsorted segments are built in start order', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 150, 'end': 160},
       {'start': 20, 'end': 30},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isA<ConcatenatingAudioSource>());
+    final children = (source as ConcatenatingAudioSource).children;
+    expect(children, hasLength(3));
+    expect(
+      (children[0] as ClippingAudioSource).end,
+      const Duration(seconds: 20),
+    );
+    expect(
+      (children[1] as ClippingAudioSource).start,
+      const Duration(seconds: 30),
+    );
+    expect(
+      (children[1] as ClippingAudioSource).end,
+      const Duration(seconds: 150),
+    );
+    expect(
+      (children[2] as ClippingAudioSource).start,
+      const Duration(seconds: 160),
+    );
   });
 
   test('SponsorBlock ignores invalid segments', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 50, 'end': 50},
       {'start': 80, 'end': 40},
     ], songDuration: const Duration(seconds: 200));
@@ -63,14 +91,14 @@ void main() {
   });
 
   test('a middle cut remains visible when length is short', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 100, 'end': 202},
     ], songDuration: const Duration(seconds: 200));
     expect(source, isA<ConcatenatingAudioSource>());
   });
 
   test('a mid cut past a short listed duration preserves the real tail', () {
-    final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+    final source = buildSkippedAudioSource(uriSource, [
       {'start': 90, 'end': 102},
     ], songDuration: const Duration(seconds: 100));
 
@@ -83,7 +111,7 @@ void main() {
   test(
     'a mid cut ending just before a short listed duration preserves the tail',
     () {
-      final source = MusifyAudioHandler.buildSkippedAudioSource(uriSource, [
+      final source = buildSkippedAudioSource(uriSource, [
         {'start': 90, 'end': 98},
       ], songDuration: const Duration(seconds: 100));
 
@@ -99,13 +127,37 @@ void main() {
       {'start': 100, 'end': 110},
       {'start': 20, 'end': 30},
     ];
-    MusifyAudioHandler.buildSkippedAudioSource(
+    buildSkippedAudioSource(
       uriSource,
       segments,
       songDuration: const Duration(seconds: 200),
     );
     expect(segments.first['start'], 100);
   });
+
+  test(
+    'normalization merges nested and adjacent segments without mutation',
+    () {
+      final segments = [
+        {'start': 30, 'end': 40},
+        {'start': 10, 'end': 25},
+        {'start': 15, 'end': 20},
+        {'start': 25, 'end': 30},
+        {'start': 50, 'end': 45},
+      ];
+
+      expect(normalizeSponsorBlockSegments(segments), [
+        {'start': 10, 'end': 40},
+      ]);
+      expect(segments, [
+        {'start': 30, 'end': 40},
+        {'start': 10, 'end': 25},
+        {'start': 15, 'end': 20},
+        {'start': 25, 'end': 30},
+        {'start': 50, 'end': 45},
+      ]);
+    },
+  );
 
   test('SponsorBlock clips survive the just_audio root playlist wrapper', () {
     final uri = ProgressiveAudioSourceMessage(

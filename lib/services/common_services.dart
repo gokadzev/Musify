@@ -36,6 +36,7 @@ import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/sponsor_block.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/map_utils.dart';
@@ -675,21 +676,6 @@ Future<List<String>> getSearchSuggestions(String query) async {
   return suggestions;
 }
 
-List<Map<String, int>> _mergeSkipSegments(List<Map<String, int>> segments) {
-  final sorted = [...segments]
-    ..sort((a, b) => a['start']!.compareTo(b['start']!));
-  final merged = <Map<String, int>>[];
-  for (final segment in sorted) {
-    if (segment['end']! <= segment['start']!) continue;
-    if (merged.isNotEmpty && segment['start']! <= merged.last['end']!) {
-      merged.last['end'] = max(merged.last['end']!, segment['end']!);
-    } else {
-      merged.add({...segment});
-    }
-  }
-  return merged;
-}
-
 Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {
   final res = await ProxyManager().getProxiedResponse(
     Uri(
@@ -719,7 +705,7 @@ Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {
   }
 
   final data = jsonDecode(res.body) as List;
-  return _mergeSkipSegments([
+  return normalizeSponsorBlockSegments([
     for (final obj in data)
       {
         'start': (obj['segment'].first as num).floor(),
