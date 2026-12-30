@@ -26,7 +26,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/common_services.dart'
-    show createSongIdCache, fetchBestAudioStream;
+    show createSongIdCache, fetchBestAudioStreamWithHeaders;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/local_files_service.dart';
@@ -71,38 +71,118 @@ Map<String, dynamic> getOfflineSongByYtid(String ytid) {
   }
 }
 
-final _offlineDownloadsInFlight = <String, Future<bool>>{};
+class OfflineDownloadCancellation {
+  final _cancelled = Completer<void>();
+
+  bool get isCancelled => _cancelled.isCompleted;
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!isCancelled) _cancelled.complete();
+  }
+}
+
+class _OfflineDownload {
+  final cancellation = OfflineDownloadCancellation();
+  late Future<bool> future;
+  int callers = 0;
+  bool finished = false;
+}
+
+final _offlineDownloadsInFlight = <String, _OfflineDownload>{};
+bool _offlineDownloadsPaused = false;
 var _offlineDownloadSequence = 0;
 
 @visibleForTesting
-var offlineAudioStream = (AudioOnlyStreamInfo stream) =>
-    ytClient.videos.streamsClient.get(stream);
+var offlineAudioStream = (
+  AudioOnlyStreamInfo stream,
+  Map<String, String> headers,
+) => ytClient.videos.streamsClient.get(stream, headers: headers);
 
-Future<bool> makeSongOffline(dynamic song) {
+@visibleForTesting
+Duration offlineAudioIdleTimeout = const Duration(seconds: 30);
+
+Future<bool> makeSongOffline(
+  dynamic song, {
+  OfflineDownloadCancellation? cancellation,
+}) async {
   if (song is! Map) {
     logger.log('makeSongOffline: invalid song data');
-    return Future.value(false);
+    return false;
   }
   final ytid = song['ytid'];
   if (ytid is! String || ytid.isEmpty || isLocalSongId(ytid)) {
     logger.log('makeSongOffline: invalid song ID');
-    return Future.value(false);
+    return false;
   }
 
-  final existing = _offlineDownloadsInFlight[ytid];
-  if (existing != null) return existing;
-
-  late final Future<bool> download;
-  download = _makeSongOffline(song, ytid).whenComplete(() {
-    if (identical(_offlineDownloadsInFlight[ytid], download)) {
-      _offlineDownloadsInFlight.remove(ytid);
+  while (!_offlineDownloadsPaused && !(cancellation?.isCancelled ?? false)) {
+    var download = _offlineDownloadsInFlight[ytid];
+    if (download != null && download.cancellation.isCancelled) {
+      if (cancellation == null) {
+        await download.future;
+      } else {
+        await Future.any([download.future, cancellation.whenCancelled]);
+      }
+      continue;
     }
-  });
-  _offlineDownloadsInFlight[ytid] = download;
-  return download;
+    if (download == null) {
+      download = _OfflineDownload();
+      final current = download;
+      current.future = _makeSongOffline(song, ytid, current.cancellation)
+          .whenComplete(() {
+            current.finished = true;
+            if (identical(_offlineDownloadsInFlight[ytid], current)) {
+              _offlineDownloadsInFlight.remove(ytid);
+            }
+          });
+      _offlineDownloadsInFlight[ytid] = current;
+    }
+
+    download.callers++;
+    try {
+      if (cancellation == null) return await download.future;
+      return await Future.any([
+        download.future,
+        cancellation.whenCancelled.then((_) => false),
+      ]);
+    } finally {
+      download.callers--;
+      if (download.callers == 0 && !download.finished) {
+        download.cancellation.cancel();
+        await download.future;
+      }
+    }
+  }
+  if (_offlineDownloadsPaused && !(cancellation?.isCancelled ?? false)) {
+    logger.log('Cannot download a song while deleting downloads');
+  }
+  return false;
 }
 
-Future<bool> _makeSongOffline(Map song, String ytid) async {
+/// Prevents new downloads and waits for existing downloads before deleting files.
+Future<void> withOfflineDownloadsStopped(Future<void> Function() action) async {
+  if (_offlineDownloadsPaused) {
+    throw StateError('Offline download cleanup is already in progress');
+  }
+  _offlineDownloadsPaused = true;
+  try {
+    final downloads = _offlineDownloadsInFlight.values.toList();
+    for (final download in downloads) {
+      download.cancellation.cancel();
+    }
+    await Future.wait(downloads.map((download) => download.future));
+    await action();
+  } finally {
+    _offlineDownloadsPaused = false;
+  }
+}
+
+Future<bool> _makeSongOffline(
+  Map song,
+  String ytid,
+  OfflineDownloadCancellation cancellation,
+) async {
   try {
     if (isSongAlreadyOffline(ytid)) {
       final existingPath = FilePaths.getAudioPath(ytid);
@@ -125,23 +205,64 @@ Future<bool> _makeSongOffline(Map song, String ytid) async {
     RandomAccessFile? fileStream;
     File? partialFile;
     try {
-      final audioManifest = await fetchBestAudioStream(ytid);
+      final audioManifest = await Future.any([
+        fetchBestAudioStreamWithHeaders(ytid),
+        cancellation.whenCancelled.then((_) => null),
+      ]);
+      if (cancellation.isCancelled) return false;
       if (audioManifest == null) {
         logger.log('makeSongOffline: audioManifest is null for $ytid');
         return false;
       }
-      audioBitrateKbps = audioManifest.bitrate.kiloBitsPerSecond.round();
-      audioCodec = audioManifest.audioCodec;
+      audioBitrateKbps = audioManifest.stream.bitrate.kiloBitsPerSecond.round();
+      audioCodec = audioManifest.stream.audioCodec;
 
-      final stream = offlineAudioStream(audioManifest);
+      final stream = offlineAudioStream(
+        audioManifest.stream,
+        audioManifest.headers,
+      ).timeout(offlineAudioIdleTimeout);
       partialFile = File('$audioPath.$pid-${_offlineDownloadSequence++}.part');
       fileStream = await partialFile.open(mode: FileMode.write);
-      await for (final chunk in stream) {
-        await fileStream.writeFrom(chunk);
+      final iterator = StreamIterator(stream);
+      final cancelledStream = cancellation.whenCancelled
+          .then<({Object error, StackTrace stack})?>((_) async {
+            try {
+              await iterator.cancel();
+              return null;
+            } catch (error, stack) {
+              return (error: error, stack: stack);
+            }
+          });
+      var downloadedBytes = 0;
+      try {
+        while (await iterator.moveNext()) {
+          if (cancellation.isCancelled) return false;
+          final chunk = iterator.current;
+          await fileStream.writeFrom(chunk);
+          downloadedBytes += chunk.length;
+        }
+      } finally {
+        await iterator.cancel();
+        if (cancellation.isCancelled) {
+          final error = await cancelledStream;
+          if (error != null) {
+            Error.throwWithStackTrace(error.error, error.stack);
+          }
+        }
+      }
+      if (cancellation.isCancelled) return false;
+      if (downloadedBytes == 0 ||
+          (audioManifest.stream.fragments.isEmpty &&
+              downloadedBytes != audioManifest.stream.size.totalBytes)) {
+        throw FileSystemException(
+          'Incomplete audio download: received $downloadedBytes bytes',
+          audioPath,
+        );
       }
       await fileStream.flush();
       await fileStream.close();
       fileStream = null;
+      if (cancellation.isCancelled) return false;
       await partialFile.rename(audioPath);
     } catch (e, stackTrace) {
       logger.log(

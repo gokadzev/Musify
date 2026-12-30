@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:http/http.dart' as http;
@@ -147,45 +148,99 @@ class YoutubeHttpClient extends http.BaseClient {
     int errorCount = 0,
     required StreamClient streamClient,
   }) {
-    if (streamInfo.fragments.isNotEmpty) {
-      // DASH(fragmented) stream
-      return _getFragmentedStream(
-        streamInfo,
-        headers: headers,
-        validate: validate,
-        start: start,
-        errorCount: errorCount,
-      );
-    }
     if (streamInfo is HlsStreamInfo) {
       return _getHlsStream(streamInfo);
     }
-    // Normal stream
-    return _getStream(
-      streamInfo,
-      streamClient: streamClient,
-      headers: headers,
-      validate: validate,
-      start: start,
-      errorCount: errorCount,
+    final abort = Completer<void>();
+    var cancelled = false;
+    StreamSubscription<List<int>>? subscription;
+    late final StreamController<List<int>> controller;
+    controller = StreamController<List<int>>(
+      onListen: () {
+        final stream = streamInfo.fragments.isNotEmpty
+            ? _getFragmentedStream(
+                streamInfo,
+                headers: headers,
+                validate: validate,
+                abort: abort.future,
+                isCancelled: () => cancelled,
+              )
+            : _getStream(
+                streamInfo,
+                streamClient: streamClient,
+                headers: headers,
+                validate: validate,
+                start: start,
+                errorCount: errorCount,
+                abort: abort.future,
+                isCancelled: () => cancelled,
+              );
+        subscription = stream.listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+      },
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
+      onCancel: () {
+        cancelled = true;
+        if (!abort.isCompleted) abort.complete();
+        return subscription?.cancel();
+      },
     );
+    return controller.stream;
   }
 
   Stream<List<int>> _getFragmentedStream(
     StreamInfo streamInfo, {
     Map<String, String> headers = const {},
     bool validate = true,
-    int start = 0,
-    int errorCount = 0,
+    required Future<void> abort,
+    required bool Function() isCancelled,
   }) async* {
-    // This is the base url.
     final url = streamInfo.url;
     for (final fragment in streamInfo.fragments) {
-      final req = await retry(
-        this,
-        () => get(Uri.parse(url.toString() + fragment.path), headers: headers),
-      );
-      yield req.bodyBytes;
+      if (_closed) throw HttpClientClosedException();
+      var attempts = 0;
+      while (!isCancelled()) {
+        try {
+          final request = http.AbortableRequest(
+            'get',
+            Uri.parse(url.toString() + fragment.path),
+            abortTrigger: abort,
+          )..headers.addAll(headers);
+          final response = await send(request);
+          if (validate) {
+            try {
+              _validateResponse(response, response.statusCode);
+            } catch (_) {
+              await response.stream.listen(null).cancel();
+              rethrow;
+            }
+          }
+          final bytes = BytesBuilder(copy: false);
+          await for (final data
+              in _responseChunks(response.stream, abort, isCancelled)) {
+            bytes.add(data);
+          }
+          if (isCancelled()) return;
+          yield bytes.takeBytes();
+          break;
+        } on http.RequestAbortedException {
+          if (!isCancelled()) rethrow;
+          return;
+        } on HttpClientClosedException {
+          rethrow;
+        } on Exception {
+          if (isCancelled()) return;
+          if (++attempts > 5) rethrow;
+          await Future.any([
+            Future<void>.delayed(const Duration(milliseconds: 500)),
+            abort,
+          ]);
+        }
+      }
     }
   }
 
@@ -196,40 +251,43 @@ class YoutubeHttpClient extends http.BaseClient {
     int start = 0,
     int errorCount = 0,
     required StreamClient streamClient,
+    required Future<void> abort,
+    required bool Function() isCancelled,
   }) async* {
     var url = streamInfo.url;
     var bytesCount = start;
-    while (!_closed && bytesCount != streamInfo.size.totalBytes) {
+    while (
+        !_closed && !isCancelled() && bytesCount < streamInfo.size.totalBytes) {
       try {
-        final response = await retry(this, () async {
-          final from = bytesCount;
-          final to = (streamInfo.isThrottled
-                  ? (bytesCount + 10379935)
-                  : streamInfo.size.totalBytes) -
-              1;
+        final from = bytesCount;
+        final remaining = streamInfo.size.totalBytes - bytesCount;
+        final length = streamInfo.isThrottled && remaining > 10379935
+            ? 10379935
+            : remaining;
+        final to = bytesCount + length - 1;
 
-          late final http.Request request;
-          if (url.queryParameters['c'] == 'ANDROID') {
-            request = http.Request('get', url);
-            request.headers['Range'] = 'bytes=$from-$to';
-          } else {
-            request =
-                http.Request('get', url.setQueryParam('range', '$from-$to'));
-          }
-          // NOTE: `headers` was previously accepted but never applied here,
-          // so byte-range downloads always fell back to the generic default
-          // User-Agent regardless of which client resolved the stream URL —
-          // causing 403s for app-style clients (ANDROID_VR, ANDROID, IOS,
-          // VISIONOS) whose URLs are tied to a matching User-Agent.
-          request.headers.addAll(headers);
-          return send(request);
-        });
+        final request = http.AbortableRequest(
+          'get',
+          url.queryParameters['c'] == 'ANDROID'
+              ? url
+              : url.setQueryParam('range', '$from-$to'),
+          abortTrigger: abort,
+        );
+        if (url.queryParameters['c'] == 'ANDROID') {
+          request.headers['Range'] = 'bytes=$from-$to';
+        }
+        request.headers.addAll(headers);
+        final response = await send(request);
         if (validate) {
           try {
             _validateResponse(response, response.statusCode);
           } on FatalFailureException {
-            final newManifest =
-                await streamClient.getManifest(streamInfo.videoId);
+            await response.stream.listen(null).cancel();
+            final newManifest = await Future.any([
+              streamClient.getManifest(streamInfo.videoId),
+              abort.then((_) => null),
+            ]);
+            if (newManifest == null) return;
             final stream = newManifest.streams
                 .firstWhereOrNull((e) => e.tag == streamInfo.tag);
             if (stream == null) {
@@ -238,37 +296,76 @@ class YoutubeHttpClient extends http.BaseClient {
               rethrow;
             }
             url = stream.url;
-            continue;
+            throw http.ClientException('Stream URL expired', url);
+          } catch (_) {
+            await response.stream.listen(null).cancel();
+            rethrow;
           }
         }
-        final stream = StreamController<List<int>>();
-        response.stream.listen(
-          (data) {
-            bytesCount += data.length;
-            stream.add(data);
-          },
-          onError: (_) => null,
-          onDone: stream.close,
-          cancelOnError: false,
-        );
-        errorCount = 0;
-        yield* stream.stream;
-      } on HttpClientClosedException {
-        break;
-      } on Exception {
-        if (errorCount == 5) {
-          rethrow;
+        await for (final data
+            in _responseChunks(response.stream, abort, isCancelled)) {
+          if (data.length > streamInfo.size.totalBytes - bytesCount) {
+            throw http.ClientException(
+                'Stream exceeded its expected size', url);
+          }
+          bytesCount += data.length;
+          yield data;
         }
-        await Future.delayed(const Duration(milliseconds: 500));
-        yield* _getStream(
-          streamInfo,
-          streamClient: streamClient,
-          headers: headers,
-          validate: validate,
-          start: bytesCount,
-          errorCount: errorCount + 1,
-        );
-        break;
+        if (isCancelled()) return;
+        if (bytesCount <= to && bytesCount < streamInfo.size.totalBytes) {
+          throw http.ClientException(
+              'Stream ended before its requested range', url);
+        }
+        errorCount = 0;
+      } on HttpClientClosedException {
+        rethrow;
+      } on http.RequestAbortedException {
+        if (!isCancelled()) rethrow;
+        return;
+      } on Exception {
+        if (isCancelled()) return;
+        if (++errorCount > 5) rethrow;
+        await Future.any([
+          Future<void>.delayed(const Duration(milliseconds: 500)),
+          abort,
+        ]);
+      }
+    }
+    if (_closed && !isCancelled() && bytesCount < streamInfo.size.totalBytes) {
+      throw HttpClientClosedException();
+    }
+  }
+
+  Stream<List<int>> _responseChunks(
+    Stream<List<int>> response,
+    Future<void> abort,
+    bool Function() isCancelled,
+  ) async* {
+    final iterator = StreamIterator(response);
+    StreamIterator<List<int>>? activeIterator = iterator;
+    final abortCleanup = abort.then<({Object error, StackTrace stack})?>(
+      (_) async {
+        try {
+          await activeIterator?.cancel();
+          return null;
+        } catch (error, stack) {
+          return (error: error, stack: stack);
+        }
+      },
+    );
+    try {
+      while (await iterator.moveNext()) {
+        if (isCancelled()) return;
+        yield iterator.current;
+      }
+    } finally {
+      await iterator.cancel();
+      activeIterator = null;
+      if (isCancelled()) {
+        final error = await abortCleanup;
+        if (error != null) {
+          Error.throwWithStackTrace(error.error, error.stack);
+        }
       }
     }
   }

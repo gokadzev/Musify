@@ -281,13 +281,13 @@ class _InitialData extends InitialData {
   /// Whether a recognized item container is present, even holding zero items.
   bool get hasVideoItems =>
       _itemContainer != null &&
-      (_itemContainer!.items.isNotEmpty || !_itemContainer!.hasInvalidValues);
+      (_itemContainer.items.isNotEmpty || !_itemContainer.hasInvalidValues);
 
   /// Whether a recognized item container holds zero items: known empty.
   bool get hasEmptyVideoItems =>
       _itemContainer != null &&
-      _itemContainer!.items.isEmpty &&
-      !_itemContainer!.hasInvalidValues;
+      _itemContainer.items.isEmpty &&
+      !_itemContainer.hasInvalidValues;
 
   static ({List<JsonMap> items, bool hasInvalidValues}) _itemMaps(
       List<dynamic> items) {

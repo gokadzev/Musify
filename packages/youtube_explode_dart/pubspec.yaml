@@ -9,13 +9,13 @@ topics:
   - streams
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   collection: ^1.18.0
   freezed_annotation: '>=2.2.0 <4.0.0'
   html: ^0.15.0
-  http: ^1.0.0
+  http: ^1.7.0
   http_parser: ^4.0.0
   json_annotation: ^4.9.0
   meta: ^1.7.0

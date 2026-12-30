@@ -35,6 +35,12 @@ import 'package:musify/services/offline_downloads_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 
+class _PlaylistDownload {
+  final cancellation = OfflineDownloadCancellation();
+  final done = Completer<void>();
+  bool timedOut = false;
+}
+
 class OfflinePlaylistService {
   factory OfflinePlaylistService() => _instance;
   OfflinePlaylistService._internal();
@@ -45,6 +51,12 @@ class OfflinePlaylistService {
   final Map<String, ValueNotifier<DownloadProgress>> downloadProgressNotifiers =
       {};
   final List<String> activeDownloads = [];
+  final Map<String, _PlaylistDownload> _downloads = {};
+  bool _deletingAll = false;
+
+  @visibleForTesting
+  Duration Function(int) downloadTimeout = (count) =>
+      Duration(minutes: count * 2);
 
   // List of playlists that are fully available offline
   final offlinePlaylists = ValueNotifier<List<dynamic>>(
@@ -116,13 +128,18 @@ class OfflinePlaylistService {
   Future<void> downloadPlaylist(BuildContext context, Map playlist) async {
     final playlistId = playlist['ytid'] as String? ?? playlist['title'];
 
+    if (_deletingAll) {
+      logger.log('Cannot download a playlist while deleting downloads');
+      if (context.mounted) showToast(context, context.l10n!.error);
+      return;
+    }
     if (playlistId == null || playlistId.isEmpty) {
       showToast(context, context.l10n!.error);
       return;
     }
 
     // Check if already downloading
-    if (isPlaylistDownloading(playlistId)) {
+    if (_downloads.containsKey(playlistId)) {
       showToast(context, context.l10n!.alreadyDownloading);
       return;
     }
@@ -135,10 +152,13 @@ class OfflinePlaylistService {
     }
 
     // Set up progress tracking
-    final progressNotifier = getProgressNotifier(playlistId)
-      ..value = DownloadProgress(total: songsList.length);
+    final progressNotifier = getProgressNotifier(playlistId);
+    final download = _PlaylistDownload();
+    _downloads[playlistId] = download;
     activeDownloads.add(playlistId);
+    progressNotifier.value = DownloadProgress(total: songsList.length);
 
+    Timer? timeout;
     try {
       final songQueue = Queue<dynamic>.from(songsList);
       const maxConcurrent = 3;
@@ -146,18 +166,15 @@ class OfflinePlaylistService {
           ? songsList.length
           : maxConcurrent;
 
+      timeout = Timer(downloadTimeout(songsList.length), () {
+        logger.log('Download timeout for playlist $playlistId');
+        download.timedOut = true;
+        _cancelPlaylistDownload(download, progressNotifier);
+      });
       await Future.wait([
         for (var i = 0; i < workerCount; i++)
-          _processDownloadQueue(songQueue, progressNotifier),
-      ]).timeout(
-        Duration(minutes: songsList.length * 2),
-        onTimeout: () {
-          logger.log('Download timeout for playlist $playlistId');
-          progressNotifier.value.isCancelled = true;
-          progressNotifier.notifyListeners();
-          return <void>[];
-        },
-      );
+          _processDownloadQueue(songQueue, progressNotifier, download),
+      ]);
 
       // Handle completion
       await _handleDownloadCompletion(
@@ -165,6 +182,7 @@ class OfflinePlaylistService {
         playlistId,
         playlist,
         progressNotifier,
+        download,
       );
     } catch (e, stackTrace) {
       logger.log(
@@ -178,11 +196,16 @@ class OfflinePlaylistService {
         showToast(context, '${context.l10n!.error}: $e');
       }
     } finally {
+      timeout?.cancel();
       // Ensure cleanup happens even if _handleDownloadCompletion throws
       if (activeDownloads.contains(playlistId)) {
         activeDownloads.remove(playlistId);
         cleanupProgressNotifier(playlistId);
       }
+      if (identical(_downloads[playlistId], download)) {
+        _downloads.remove(playlistId);
+      }
+      download.done.complete();
     }
   }
 
@@ -191,6 +214,7 @@ class OfflinePlaylistService {
     String playlistId,
     Map playlist,
     ValueNotifier<DownloadProgress> progressNotifier,
+    _PlaylistDownload download,
   ) async {
     try {
       // Remove from active downloads
@@ -276,7 +300,7 @@ class OfflinePlaylistService {
             '${context.l10n!.playlistDownloaded}: ${progressNotifier.value.completed}/${songsList.length}',
           );
         }
-      } else if (!progressNotifier.value.isCancelled) {
+      } else if (!progressNotifier.value.isCancelled || download.timedOut) {
         // Cancelled toast is shown by cancelDownload, only show failure toast here.
         if (context.mounted) {
           showToast(
@@ -318,38 +342,32 @@ class OfflinePlaylistService {
   }
 
   Future<void> cancelDownload(BuildContext context, String playlistId) async {
-    if (!isPlaylistDownloading(playlistId)) return;
+    final download = _downloads[playlistId];
+    if (download == null) return;
 
     try {
       final progressNotifier = getProgressNotifier(playlistId);
-      progressNotifier.value.isCancelled = true;
-      progressNotifier.notifyListeners();
+      _cancelPlaylistDownload(download, progressNotifier);
 
       // Immediate visual feedback
-      showToast(context, context.l10n!.cancellingDownload);
-
-      const maxWaitTime = Duration(seconds: 30);
-      final startTime = DateTime.now();
-
-      // Wait for the ongoing tasks to complete with timeout
-      while (activeDownloads.contains(playlistId)) {
-        await Future.delayed(const Duration(milliseconds: 100));
-
-        if (DateTime.now().difference(startTime) > maxWaitTime) {
-          logger.log('Timeout waiting for download cancellation');
-          activeDownloads.remove(playlistId);
-          cleanupProgressNotifier(playlistId);
-          break;
-        }
+      if (context.mounted) {
+        showToast(context, context.l10n!.cancellingDownload);
       }
-
-      showToast(context, context.l10n!.downloadCancelled);
+      await download.done.future;
+      if (context.mounted) showToast(context, context.l10n!.downloadCancelled);
     } catch (e, stackTrace) {
       logger.log('Error cancelling download', error: e, stackTrace: stackTrace);
-      // Force remove from active downloads and cleanup on error
-      activeDownloads.remove(playlistId);
-      cleanupProgressNotifier(playlistId);
     }
+  }
+
+  void _cancelPlaylistDownload(
+    _PlaylistDownload download,
+    ValueNotifier<DownloadProgress> progressNotifier,
+  ) {
+    if (download.cancellation.isCancelled) return;
+    progressNotifier.value.isCancelled = true;
+    progressNotifier.notifyListeners();
+    download.cancellation.cancel();
   }
 
   Future<void> removeOfflinePlaylist(String playlistId) async {
@@ -482,56 +500,45 @@ class OfflinePlaylistService {
   }
 
   Future<void> deleteAllDownloads() async {
-    // Cancel all active downloads first and wait for them to stop
-    final activeIds = List<String>.from(activeDownloads);
-    for (final id in activeIds) {
-      final notifier = downloadProgressNotifiers[id];
-      if (notifier != null) {
-        notifier.value.isCancelled = true;
-        notifier.notifyListeners();
-      }
+    if (_deletingAll) {
+      throw StateError('Deleting downloads is already in progress');
     }
-
-    const maxWaitTime = Duration(seconds: 30);
-    final startTime = DateTime.now();
-    while (activeDownloads.isNotEmpty) {
-      if (DateTime.now().difference(startTime) > maxWaitTime) {
-        logger.log('Timeout waiting for downloads to cancel before delete');
-        activeDownloads.clear();
-        break;
-      }
-      await Future.delayed(const Duration(milliseconds: 100));
+    _deletingAll = true;
+    final downloads = Map<String, _PlaylistDownload>.from(_downloads);
+    for (final entry in downloads.entries) {
+      _cancelPlaylistDownload(entry.value, getProgressNotifier(entry.key));
     }
 
     try {
-      final tracksDir = Directory('$applicationDirPath/${FilePaths.tracksDir}');
-      final artworksDir = Directory(
-        '$applicationDirPath/${FilePaths.artworksDir}',
-      );
+      await withOfflineDownloadsStopped(() async {
+        await Future.wait(
+          downloads.values.map((download) => download.done.future),
+        );
+        final tracksDir = Directory(
+          '$applicationDirPath/${FilePaths.tracksDir}',
+        );
+        final artworksDir = Directory(
+          '$applicationDirPath/${FilePaths.artworksDir}',
+        );
 
-      if (await tracksDir.exists()) {
-        await tracksDir.delete(recursive: true);
-      }
-      if (await artworksDir.exists()) {
-        await artworksDir.delete(recursive: true);
-      }
+        if (await tracksDir.exists()) {
+          await tracksDir.delete(recursive: true);
+        }
+        if (await artworksDir.exists()) {
+          await artworksDir.delete(recursive: true);
+        }
 
-      await FilePaths.ensureDirectoriesExist();
+        await FilePaths.ensureDirectoriesExist();
 
-      userOfflineSongs.value = [];
+        userOfflineSongs.value = [];
 
-      offlinePlaylists.value = [];
+        offlinePlaylists.value = [];
 
-      for (final notifier in downloadProgressNotifiers.values) {
-        notifier.dispose();
-      }
-      downloadProgressNotifiers.clear();
-      activeDownloads.clear();
+        await addOrUpdateData<List>('userNoBackup', 'offlineSongs', []);
+        await addOrUpdateData<List>('userNoBackup', 'offlinePlaylists', []);
 
-      unawaited(addOrUpdateData<List>('userNoBackup', 'offlineSongs', []));
-      unawaited(addOrUpdateData<List>('userNoBackup', 'offlinePlaylists', []));
-
-      logger.log('All downloads deleted successfully');
+        logger.log('All downloads deleted successfully');
+      });
     } catch (e, stackTrace) {
       logger.log(
         'Error deleting all downloads',
@@ -539,6 +546,8 @@ class OfflinePlaylistService {
         stackTrace: stackTrace,
       );
       rethrow;
+    } finally {
+      _deletingAll = false;
     }
   }
 
@@ -560,8 +569,9 @@ class OfflinePlaylistService {
   Future<void> _processDownloadQueue(
     Queue<dynamic> songQueue,
     ValueNotifier<DownloadProgress> progressNotifier,
+    _PlaylistDownload download,
   ) async {
-    while (songQueue.isNotEmpty && !progressNotifier.value.isCancelled) {
+    while (songQueue.isNotEmpty && !download.cancellation.isCancelled) {
       final song = songQueue.removeFirst();
 
       try {
@@ -587,7 +597,11 @@ class OfflinePlaylistService {
           progressNotifier.value.completed++;
           progressNotifier.notifyListeners();
         } else {
-          final success = await makeSongOffline(song);
+          final success = await makeSongOffline(
+            song,
+            cancellation: download.cancellation,
+          );
+          if (download.cancellation.isCancelled) return;
           if (success) {
             progressNotifier.value.completed++;
           } else {

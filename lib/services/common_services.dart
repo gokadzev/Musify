@@ -685,6 +685,11 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
   String? quality,
 }) async => (await _fetchBestAudioStream(songId, quality: quality))?.stream;
 
+/// Resolves an audio stream together with the headers used to obtain it.
+Future<({AudioOnlyStreamInfo stream, Map<String, String> headers})?>
+fetchBestAudioStreamWithHeaders(String? songId, {String? quality}) =>
+    _fetchBestAudioStream(songId, quality: quality);
+
 Future<_SelectedAudioStream?> _fetchBestAudioStream(
   String? songId, {
   String? quality,

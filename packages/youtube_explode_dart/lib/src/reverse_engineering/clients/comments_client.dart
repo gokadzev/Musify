@@ -137,7 +137,7 @@ onResponseReceivedEndpoints[1].reloadContinuationItemsCommand.continuationItems[
       return null;
     }
 
-    final data = await httpClient.sendContinuation('next', _continuationToken!,
+    final data = await httpClient.sendContinuation('next', _continuationToken,
         validate: true);
     return CommentsClient(data);
   }
