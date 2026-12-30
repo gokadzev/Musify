@@ -901,25 +901,26 @@ List<Map> getPlaylistsInFolder(String folderId) {
   }
 }
 
-List<Map> getPlaylistsNotInFolders() {
-  final playlistsInFolders = <String>{};
+Set<String> _playlistIdsInFolders({String? source}) {
+  final ids = <String>{};
   for (final folder in userPlaylistFolders.value) {
     final folderPlaylists = folder['playlists'] as List<dynamic>? ?? [];
-    for (final playlist in folderPlaylists) {
-      final playlistId = _playlistId(playlist is Map ? playlist['ytid'] : null);
-      if (playlistId != null) {
-        playlistsInFolders.add(playlistId);
-      }
+    for (final playlist in folderPlaylists.whereType<Map>()) {
+      if (source != null && playlist['source'] != source) continue;
+      final id = _playlistId(playlist['ytid']);
+      if (id != null) ids.add(id);
     }
   }
+  return ids;
+}
 
-  return userCustomPlaylists.value
-      .where((playlist) {
-        final playlistId = _playlistId(playlist['ytid']);
-        return playlistId == null || !playlistsInFolders.contains(playlistId);
-      })
-      .toList()
-      .cast<Map>();
+List<Map> getPlaylistsNotInFolders() {
+  final playlistsInFolders = _playlistIdsInFolders();
+
+  return userCustomPlaylists.value.where((playlist) {
+    final playlistId = _playlistId(playlist['ytid']);
+    return playlistId == null || !playlistsInFolders.contains(playlistId);
+  }).toList();
 }
 
 Future<List> getPlaylists({
@@ -1038,16 +1039,7 @@ Future<List<Map<String, dynamic>>> searchArtists(
 }
 
 Future<List<dynamic>> getUserPlaylistsNotInFolders() async {
-  final playlistsInFolders = <String>{};
-  for (final folder in userPlaylistFolders.value) {
-    final folderPlaylists = folder['playlists'] as List<dynamic>? ?? [];
-    for (final playlist in folderPlaylists) {
-      if (playlist is Map && playlist['source'] == 'user-youtube') {
-        final playlistId = _playlistId(playlist['ytid']);
-        if (playlistId != null) playlistsInFolders.add(playlistId);
-      }
-    }
-  }
+  final playlistsInFolders = _playlistIdsInFolders(source: 'user-youtube');
 
   final allUserPlaylists = await getUserPlaylists();
   return allUserPlaylists.where((playlist) {
