@@ -630,19 +630,62 @@ void main() {
         expect(handler.mediaItem.value!.title, 'second');
       });
 
-      test('repeat-one replay completes the current song again', () async {
-        repeatNotifier.value = AudioServiceRepeatMode.one;
+      test('repeat-one keeps play/pause in sync across natural ends', () async {
+        await handler.setRepeatMode(AudioServiceRepeatMode.one);
         await handler.play();
-        await waitFor(() => handler.audioPlayer.playing);
-        await handler.seek(const Duration(milliseconds: 19500));
-        await waitFor(
-          () =>
-              handler.audioPlayer.processingState == ProcessingState.ready &&
-              handler.audioPlayer.position < const Duration(seconds: 2),
-        );
-        expect(handler.currentQueueIndex, 0);
-        expect(handler.mediaItem.value!.title, 'first');
-        expect(handler.audioPlayer.playing, true);
+        await waitFor(() => handler.playbackState.value.playing);
+        for (var cycle = 0; cycle < 3; cycle++) {
+          final completed = handler.audioPlayer.processingStateStream
+              .firstWhere((state) => state == ProcessingState.completed);
+          await handler.seek(const Duration(seconds: 15));
+          await completed.timeout(const Duration(seconds: 8));
+          await waitFor(
+            () =>
+                handler.playbackState.value.processingState ==
+                    AudioProcessingState.ready &&
+                handler.playbackState.value.playing &&
+                handler.audioPlayer.position < const Duration(seconds: 2),
+          );
+          expect(handler.currentQueueIndex, 0);
+          expect(handler.mediaItem.value!.title, 'first');
+          expect(
+            handler.playbackState.value.controls,
+            contains(MediaControl.pause),
+          );
+
+          // Let the repeated song advance so a mistaken restart is detectable.
+          await waitFor(
+            () => handler.audioPlayer.position >= const Duration(seconds: 1),
+          );
+          await handler.pause();
+          await waitFor(() => !handler.playbackState.value.playing);
+          final pausedPosition = handler.audioPlayer.position;
+          expect(
+            handler.playbackState.value.processingState,
+            AudioProcessingState.ready,
+          );
+          expect(
+            handler.playbackState.value.controls,
+            contains(MediaControl.play),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          expect(
+            (handler.audioPlayer.position - pausedPosition).abs(),
+            lessThan(const Duration(milliseconds: 100)),
+          );
+
+          await handler.play();
+          await waitFor(() => handler.playbackState.value.playing);
+          expect(
+            (handler.audioPlayer.position - pausedPosition).abs(),
+            lessThan(const Duration(milliseconds: 250)),
+          );
+          await waitFor(
+            () =>
+                handler.audioPlayer.position >
+                pausedPosition + const Duration(milliseconds: 250),
+          );
+        }
       });
 
       test('rapid completion events replace only one advance', () async {
