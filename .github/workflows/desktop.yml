@@ -29,7 +29,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev pulseaudio xvfb
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev pulseaudio xvfb gdb
       - name: Resolve Flutter version
         shell: bash
         run: |
@@ -48,6 +48,7 @@ jobs:
           ctest --test-dir build/windows-runtime-test -C Release --output-on-failure
       - run: flutter build ${{ matrix.platform }} --release
       - name: Test native playback
+        timeout-minutes: 12
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
@@ -57,7 +58,25 @@ jobs:
           else
             export MUSIFY_TEST_LIBMPV="$(pwd)/build/windows/x64/runner/Release/libmpv-2.dll"
           fi
-          flutter test test/desktop/audio_native_test.dart test/desktop/media_handler_native_test.dart
+          flutter test -r expanded test/desktop/audio_native_test.dart test/desktop/media_handler_native_test.dart &
+          test_pid=$!
+          for _ in $(seq 360); do
+            kill -0 "$test_pid" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$test_pid" 2>/dev/null; then
+            echo "::error::Native playback tests hung"
+            if [[ "$RUNNER_OS" == "Linux" ]]; then
+              # The blocked native call is only visible in the tester's thread stacks.
+              for pid in $(pgrep flutter_tester); do
+                sudo gdb -batch -p "$pid" -ex 'thread apply all bt' || true
+                kill -9 "$pid" || true
+              done
+            fi
+            kill "$test_pid" || true
+            exit 1
+          fi
+          wait "$test_pid"
       - name: Check Linux startup
         if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run -a python .github/scripts/check_desktop_startup.py build/linux/x64/release/bundle/musify
