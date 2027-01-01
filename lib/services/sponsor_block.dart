@@ -132,7 +132,8 @@ AudioSource? buildSkippedAudioSource(
   final lastCut = mergedSegments.last;
   final reachesListedEnd =
       listedSeconds != null &&
-      lastEnd == listedSeconds &&
+      // The cut's end is rounded up and the length down: 308.4 s is 309 and 308.
+      (lastEnd == listedSeconds || lastEnd == listedSeconds + 1) &&
       (lastCut['start'] == 0 || lastCut['start']! >= (listedSeconds * 3) ~/ 4);
 
   if (!reachesListedEnd) {
