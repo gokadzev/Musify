@@ -19,34 +19,19 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/main.dart' show logger;
+import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/utilities/sponsor_block_utils.dart';
 
-/// Fetches segments, throwing if the request fails.
-Future<List<Map<String, int>>> fetchSponsorBlockSegments(String id) async {
-  final res = await ProxyManager().getProxiedResponse(
-    Uri(
-      scheme: 'https',
-      host: 'sponsor.ajay.app',
-      path: '/api/skipSegments',
-      queryParameters: {
-        'videoID': id,
-        'category': [
-          'sponsor',
-          'selfpromo',
-          'interaction',
-          'intro',
-          'outro',
-          'music_offtopic',
-        ],
-        'actionType': 'skip',
-      },
-    ),
-  );
+/// Every segment of [id], in all categories, as `{start, end, category}` maps.
+/// Throws if the request fails.
+Future<List<Map<String, dynamic>>> fetchSponsorBlockSegments(String id) async {
+  final res = await ProxyManager().getProxiedResponse(buildSkipSegmentsUri(id));
   // 404 is how the API answers "this video has no segments", so it is a real
   // empty result and safe to remember. Any other non-200 is a failure, and
   // throwing keeps it from being stored as a confirmed "no segments".
@@ -55,23 +40,42 @@ Future<List<Map<String, int>>> fetchSponsorBlockSegments(String id) async {
     throw HttpException('SponsorBlock responded ${res.statusCode} for $id');
   }
 
-  final data = jsonDecode(res.body) as List;
-  return normalizeSponsorBlockSegments([
-    for (final obj in data)
-      {
-        'start': (obj['segment'].first as num).floor(),
-        'end': (obj['segment'].last as num).ceil(),
-      },
-  ]);
+  return parseSkipSegments(res.body);
 }
 
+/// The ranges of [id] to skip, in the categories the user chose.
 Future<List<Map<String, int>>> getSkipSegments(String id) async {
   try {
-    return await fetchSponsorBlockSegments(id);
+    return segmentsToSkip(
+      await fetchSponsorBlockSegments(id),
+      sponsorBlockCategoriesSetting.value,
+    );
   } catch (e, stackTrace) {
     logger.log('Error in getSkipSegments', error: e, stackTrace: stackTrace);
     return [];
   }
+}
+
+/// Whether SponsorBlock should cut [ytid]: it is turned on, and the song was
+/// not excluded from it.
+bool shouldApplySponsorBlock(String? ytid) =>
+    sponsorBlockSupport.value &&
+    !(ytid != null && sponsorBlockExcludedSongs.value.contains(ytid));
+
+/// Excludes [ytid] from SponsorBlock, or includes it again.
+Future<void> setSponsorBlockExcluded(String ytid, bool excluded) async {
+  final updated = {...sponsorBlockExcludedSongs.value};
+  if (excluded) {
+    updated.add(ytid);
+  } else {
+    updated.remove(ytid);
+  }
+  sponsorBlockExcludedSongs.value = updated;
+  await addOrUpdateData<List>(
+    'settings',
+    'sponsorBlockExcludedSongs',
+    updated.toList(),
+  );
 }
 
 List<Map<String, int>> normalizeSponsorBlockSegments(

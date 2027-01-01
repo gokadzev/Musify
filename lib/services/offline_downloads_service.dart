@@ -33,6 +33,7 @@ import 'package:musify/services/local_files_service.dart';
 import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/sponsor_block.dart';
+import 'package:musify/utilities/sponsor_block_utils.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 ValueNotifier<List> userOfflineSongs = ValueNotifier<List>(
@@ -313,7 +314,9 @@ Future<void> cacheSponsorBlockSegments(String ytid) async {
         isLocalSongId(ytid)) {
       return;
     }
-    if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
+    if (hasCategorizedSegments(getOfflineSongByYtid(ytid)['sponsorSegments'])) {
+      return;
+    }
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so
     // it is not mistaken for a confirmed "no segments", and is looked up again
@@ -324,7 +327,9 @@ Future<void> cacheSponsorBlockSegments(String ytid) async {
           // Turned off (or offline) while this waited its turn: no fetch.
           if (!sponsorBlockSupport.value || offlineMode.value) return null;
           final song = getOfflineSongByYtid(ytid);
-          if (song.isEmpty || song['sponsorSegments'] != null) return null;
+          if (song.isEmpty || hasCategorizedSegments(song['sponsorSegments'])) {
+            return null;
+          }
           return fetchSponsorBlockSegments(ytid);
         });
         if (segments == null ||
@@ -349,7 +354,7 @@ Future<void> cacheSponsorBlockSegments(String ytid) async {
 
 Future<void> _storeSponsorBlockSegments(
   String ytid,
-  List<Map<String, int>> segments,
+  List<Map<String, dynamic>> segments,
 ) async {
   final index = userOfflineSongs.value.indexWhere((s) => s['ytid'] == ytid);
   // The song was removed while the lookup was in flight.
@@ -368,12 +373,14 @@ Future<void> _storeSponsorBlockSegments(
   );
 }
 
-/// The stored segments of a downloaded song, or null when it has none stored
-/// yet. An empty list means the song was looked up and has no segments.
+/// The ranges to skip in a downloaded song, in the categories the user chose,
+/// or null when none are stored yet, or only in the format from before
+/// categories could be chosen. An empty list means the song was looked up and
+/// has nothing to skip.
 List<Map<String, int>>? getCachedSponsorBlockSegments(String ytid) {
   final stored = getOfflineSongByYtid(ytid)['sponsorSegments'];
-  if (stored is! List) return null;
-  return [for (final segment in stored) Map<String, int>.from(segment as Map)];
+  if (!hasCategorizedSegments(stored)) return null;
+  return segmentsToSkip(stored as List, sponsorBlockCategoriesSetting.value);
 }
 
 Future<File?> _downloadAndSaveArtworkFile(String url, String filePath) async {

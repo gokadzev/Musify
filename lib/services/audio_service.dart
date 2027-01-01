@@ -2917,7 +2917,8 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
             ? AudioSource.uri(Uri.parse(songUrl), tag: tag)
             : AudioSource.file(songUrl, tag: tag);
 
-        if (sponsorBlockSupport.value && !isLocalSongId(song['ytid'])) {
+        if (shouldApplySponsorBlock(song['ytid']) &&
+            !isLocalSongId(song['ytid'])) {
           return _applyOfflineSponsorBlock(
                 fileSource,
                 song['ytid'],
@@ -2938,7 +2939,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         tag: tag,
       );
 
-      if (!sponsorBlockSupport.value || song['isRadio'] == true) {
+      if (!shouldApplySponsorBlock(song['ytid']) || song['isRadio'] == true) {
         return audioSource;
       }
 
