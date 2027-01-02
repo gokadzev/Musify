@@ -40,6 +40,7 @@ import 'package:musify/services/io_service.dart';
 import 'package:musify/services/linux_media_controls.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_files_service.dart';
+import 'package:musify/services/local_sync/restore_guard.dart';
 import 'package:musify/services/local_sync_service.dart';
 import 'package:musify/services/logger_service.dart';
 import 'package:musify/services/playlist_sharing.dart';
@@ -304,17 +305,82 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initialisation();
+  final startupError = await initialisation();
+  if (startupError != null) {
+    runApp(_StartupErrorApp(message: startupError));
+    return;
+  }
 
   runApp(const Musify());
 }
 
-Future<void> initialisation() async {
+/// Shown instead of the app when startup cannot safely open the library,
+/// so nothing writes to a fresh empty box beside the copies recovery
+/// still needs.
+class _StartupErrorApp extends StatelessWidget {
+  const _StartupErrorApp({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: SelectableText(message, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<String?> initialisation() async {
+  String? startupError;
   try {
     final docsDir = (await getApplicationDocumentsDirectory()).path;
     applicationDirPath = '$docsDir/Musify';
     localFilesCacheDirPath = (await getTemporaryDirectory()).path;
-    final migrate = await needsStorageMigration(
+    var migrate = await needsStorageMigration(
+      oldDir: docsDir,
+      newDir: applicationDirPath,
+    );
+
+    // Settle a backup restore interrupted before it committed, in both
+    // storage locations and before anything moves or opens a box:
+    // migration renames and replaces live files, so it must not run
+    // while a restore is still pending. If recovery cannot be done
+    // safely, stop here: the files stay untouched for the next launch
+    // instead of a fresh empty box being opened and written beside the
+    // copies.
+    final bool markerClearOwed;
+    try {
+      markerClearOwed = await recoverInterruptedRestoreBeforeMigration(
+        oldDir: docsDir,
+        newDir: applicationDirPath,
+        migrationNeeded: migrate,
+      );
+    } catch (e, stackTrace) {
+      logger.log(
+        'Interrupted restore recovery failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      startupError =
+          'Musify could not safely finish an interrupted backup restore, '
+          'so it did not open your library. Your files were left '
+          'untouched and no data was overwritten; restarting the app may '
+          'succeed.\n\n$e';
+      return startupError;
+    }
+
+    // Recovery may have put a legacy live file back, so ask again.
+    migrate = await needsStorageMigration(
       oldDir: docsDir,
       newDir: applicationDirPath,
     );
@@ -324,6 +390,22 @@ Future<void> initialisation() async {
     await FilePaths.ensureDirectoriesExist();
 
     Hive.init(applicationDirPath);
+
+    // A rollback before migration deferred clearing its sync marker
+    // until the marker's box was in place. When migration moved that
+    // box, the marker may not be this restore's to clear, so it stays
+    // for a baseline reconciliation instead.
+    if (markerClearOwed && !migrate) {
+      try {
+        await clearStorageRestorePending();
+      } catch (e, stackTrace) {
+        logger.log(
+          'Failed to clear the restore marker after rollback',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }
 
     await Future.wait([
       Hive.openBox('settings'),
@@ -414,6 +496,7 @@ Future<void> initialisation() async {
   } catch (e, stackTrace) {
     logger.log('Initialization Error', error: e, stackTrace: stackTrace);
   }
+  return startupError;
 }
 
 Future<void> initializeWindowsMediaControls() async {
