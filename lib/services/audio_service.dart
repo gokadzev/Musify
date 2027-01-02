@@ -449,6 +449,15 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       },
     );
 
+    if (isDesktopPlatform) {
+      audioPlayer.positionStream.listen(
+        _skipSponsorSegment,
+        onError: (error, stackTrace) {
+          _logStreamError('Position stream error', error, stackTrace);
+        },
+      );
+    }
+
     audioPlayer.playerStateStream.distinct().listen(
       (state) {
         listeningStatsService.handlePlayerStateForListeningStats(
@@ -2972,11 +2981,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }) {
     final segments = getCachedSponsorBlockSegments(songId);
     if (segments != null) {
-      return buildSkippedAudioSource(
-        audioSource,
-        segments,
-        songDuration: songDuration,
-      );
+      return _buildSkippedSource(audioSource, segments, songDuration);
     }
     // Nothing stored yet, e.g. a song downloaded before this existed: look it
     // up now so the next playback of it skips offline too.
@@ -2991,11 +2996,7 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   }) async {
     try {
       final segments = await getSkipSegments(songId);
-      return buildSkippedAudioSource(
-        audioSource,
-        segments,
-        songDuration: songDuration,
-      );
+      return _buildSkippedSource(audioSource, segments, songDuration);
     } catch (e, stackTrace) {
       logger.log(
         'Error checking sponsor block',
@@ -3003,6 +3004,53 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
         stackTrace: stackTrace,
       );
       return null;
+    }
+  }
+
+  AudioSource? _buildSkippedSource(
+    UriAudioSource source,
+    List<Map<String, int>> segments,
+    Duration? songDuration,
+  ) {
+    final clips = buildSkippedAudioSource(
+      source,
+      segments,
+      songDuration: songDuration,
+    );
+    if (clips == null || !isDesktopPlatform) return clips;
+    // Clips restart the position at zero and keep a seek inside the current
+    // one, so the song stays whole and [_skipSponsorSegment] seeks past them.
+    final tag = source.tag as MediaItem;
+    return AudioSource.uri(
+      source.uri,
+      headers: source.headers,
+      tag: tag.copyWith(
+        extras: {
+          ...?tag.extras,
+          'skipSegments': normalizeSponsorBlockSegments(segments),
+        },
+      ),
+    );
+  }
+
+  void _skipSponsorSegment(Duration position) {
+    if (audioPlayer.processingState != ProcessingState.ready) return;
+    final tag = audioPlayer.sequenceState.currentSource?.tag;
+    if (tag is! MediaItem) return;
+    final segments = tag.extras?['skipSegments'];
+    if (segments is! List<Map<String, int>>) return;
+    for (final segment in segments) {
+      final start = Duration(seconds: segment['start'] ?? 0);
+      var end = Duration(seconds: segment['end'] ?? 0);
+      // Segment ends are rounded up, so the last one can pass the song's end.
+      final duration = audioPlayer.duration;
+      if (duration != null && end > duration) end = duration;
+      // The margin keeps a seek landing just before the end from repeating.
+      if (position >= start &&
+          position < end - const Duration(milliseconds: 500)) {
+        unawaited(audioPlayer.seek(end));
+        return;
+      }
     }
   }
 

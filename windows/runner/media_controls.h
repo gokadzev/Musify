@@ -16,12 +16,13 @@ class MediaControls {
   MediaControls(HWND window, flutter::BinaryMessenger* messenger);
   ~MediaControls();
 
-  bool HandleMessage(UINT message, WPARAM button);
+  bool HandleMessage(UINT message, WPARAM wparam);
 
  private:
   void Initialize();
   void Dispose();
   void Update(const flutter::EncodableMap& args);
+  void UpdateTimeline(const flutter::EncodableMap& args);
   void HandleCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
@@ -30,6 +31,7 @@ class MediaControls {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   winrt::Windows::Media::SystemMediaTransportControls controls_{nullptr};
   winrt::event_token button_token_{};
+  winrt::event_token seek_token_{};
   bool subscribed_ = false;
   bool enabled_ = false;
   bool can_go_next_ = false;

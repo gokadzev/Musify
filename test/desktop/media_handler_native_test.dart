@@ -615,6 +615,40 @@ void main() {
         },
       );
 
+      test(
+        'skipping sponsor segments keeps the position in the song',
+        () async {
+          sponsorBlockSupport.value = true;
+          userOfflineSongs.value = [
+            {
+              'ytid': 'first',
+              'audioPath': wav.path,
+              'sponsorSegments': [
+                {'start': 1, 'end': 10},
+                {'start': 15, 'end': 21},
+              ],
+            },
+          ];
+          addTearDown(() {
+            sponsorBlockSupport.value = false;
+            userOfflineSongs.value = [];
+          });
+          Duration position() => handler.playbackState.value.position;
+
+          await handler.skipToSong(0);
+          await waitFor(() => position() >= const Duration(seconds: 10));
+          expect(position(), lessThan(const Duration(seconds: 12)));
+
+          await handler.seek(const Duration(seconds: 13));
+          await waitFor(() => position() >= const Duration(seconds: 13));
+          expect(position(), lessThan(const Duration(seconds: 15)));
+
+          // The last segment passes the end of the song: the next one starts.
+          await handler.seek(const Duration(seconds: 16));
+          await waitFor(() => handler.currentQueueIndex == 1);
+        },
+      );
+
       test('app navigation retains its existing autoplay default', () async {
         await handler.skipToNext();
         expect(handler.currentQueueIndex, 1);
