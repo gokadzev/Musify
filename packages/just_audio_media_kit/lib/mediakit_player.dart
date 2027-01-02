@@ -138,13 +138,18 @@ class MediaKitPlayer extends AudioPlayerPlatform {
         _dataController.add(PlayerDataMessage(volume: volume / 100.0));
       }),
       _player.stream.completed.listen((completed) {
-        _bufferedPosition = _position = Duration.zero;
-        if (completed &&
-            // is at the end of the [Playlist]
-            _currentIndex == _player.state.playlist.medias.length - 1 &&
-            // is not looping (technically this shouldn't be fired if the player is looping)
-            _player.state.playlistMode == PlaylistMode.none) {
-          _processingState = ProcessingStateMessage.completed;
+        if (completed) {
+          _bufferedPosition = _position = Duration.zero;
+          if (_currentIndex == _player.state.playlist.medias.length - 1 &&
+              _player.state.playlistMode == PlaylistMode.none) {
+            _processingState = ProcessingStateMessage.completed;
+          }
+        } else if (_processingState == ProcessingStateMessage.completed) {
+          // A seek out of EOF (including Repeat One) can resume without a
+          // buffering event. Keep the seek position and leave completed here.
+          _processingState = _player.state.buffering
+              ? ProcessingStateMessage.buffering
+              : ProcessingStateMessage.ready;
         }
         _errorCode = null;
         _errorMessage = null;
