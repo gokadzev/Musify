@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/screens/auto_backup_page.dart';
 import 'package:musify/screens/local_sync_page.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/services/common_services.dart';
@@ -451,30 +452,11 @@ class SettingsPage extends StatelessWidget {
                 onStorageChanged: (changed) => storageChanged = changed,
               );
               if (result.success) {
-                reloadSongLibraryStateFromStorage();
-                reloadPlaylistLibraryStateFromStorage();
-                if (mode == BackupRestoreMode.replace) {
-                reloadSettingsFromStorage();
-                reloadSearchHistoryFromStorage();
-                listeningStatsService.reload();
-                await audioHandler.setShuffleMode(
-                  shuffleNotifier.value
-                      ? AudioServiceShuffleMode.all
-                      : AudioServiceShuffleMode.none,
-                );
-                await audioHandler.setRepeatMode(repeatNotifier.value);
-                themeMode = getThemeMode(themeModeSetting);
-                brightness = getBrightnessFromThemeMode(themeMode);
-                if (context.mounted) {
-                  await Musify.updateAppState(
-                    context,
-                    newThemeMode: themeMode,
-                    newLocale: languageSetting,
-                    newAccentColor: primaryColorSetting,
-                    useSystemColor: useSystemColor.value,
-                  );
-                  NavigationManager.refreshRouter();
-                }
+                if (mode == BackupRestoreMode.merge) {
+                  reloadSongLibraryStateFromStorage();
+                  reloadPlaylistLibraryStateFromStorage();
+                } else if (context.mounted) {
+                  await reloadRestoredStorage(context);
                 }
               }
               if (context.mounted) {
@@ -502,6 +484,7 @@ class SettingsPage extends StatelessWidget {
             }
           },
         ),
+        const AutoBackupSettingsBar(),
         if (!isFdroidBuild && isMobilePlatform)
           CustomBar(
             context.l10n!.downloadAppUpdate,
@@ -1063,5 +1046,32 @@ class SettingsPage extends StatelessWidget {
         );
       }
     }
+  }
+}
+
+/// Makes the app pick up boxes a restore just rewrote.
+Future<void> reloadRestoredStorage(BuildContext context) async {
+  reloadSettingsFromStorage();
+  reloadSongLibraryStateFromStorage();
+  reloadPlaylistLibraryStateFromStorage();
+  reloadSearchHistoryFromStorage();
+  listeningStatsService.reload();
+  await audioHandler.setShuffleMode(
+    shuffleNotifier.value
+        ? AudioServiceShuffleMode.all
+        : AudioServiceShuffleMode.none,
+  );
+  await audioHandler.setRepeatMode(repeatNotifier.value);
+  themeMode = getThemeMode(themeModeSetting);
+  brightness = getBrightnessFromThemeMode(themeMode);
+  if (context.mounted) {
+    await Musify.updateAppState(
+      context,
+      newThemeMode: themeMode,
+      newLocale: languageSetting,
+      newAccentColor: primaryColorSetting,
+      useSystemColor: useSystemColor.value,
+    );
+    NavigationManager.refreshRouter();
   }
 }

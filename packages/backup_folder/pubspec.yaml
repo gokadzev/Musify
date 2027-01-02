@@ -1,0 +1,19 @@
+name: backup_folder
+description: Writes Musify's automatic backups into a folder the user picked once with Android's folder picker (Storage Access Framework), cloud folders included.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.gokadzev.backup_folder
+        pluginClass: BackupFolderPlugin
